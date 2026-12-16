@@ -1,0 +1,14 @@
+{
+  "id": "graphical-flow-calibrator.reaplugin",
+  "name": "Graphical Flow Calibrator",
+  "author": "Graphical Flow Calibrator contributors",
+  "description": "Compare recorded DE1 flow with scale flow and set a Manual multiplier through Auto Flow Calibration.",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "permissions": ["api"],
+  "settings": {},
+  "api": [
+    { "id": "skin", "type": "http", "data": {} },
+    { "id": "ui", "type": "http", "data": {} }
+  ]
+}

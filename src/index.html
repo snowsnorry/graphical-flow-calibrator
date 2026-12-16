@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Graphical Flow Calibrator</title>
+  <style>/* styles */</style>
+</head>
+<body>
+  <header>
+    <svg class="mark" viewBox="0 0 36 36" aria-hidden="true"><path d="M2 25h5c4 0 5-18 10-18s5 18 10 18h7M2 29h7c6 0 6-14 11-14s4 6 9 6h5"/></svg>
+    <h1>Flow calibrator</h1>
+    <span id="demo" hidden>Demo</span>
+    <span id="connection"><i></i><span id="connectionText">AutoCal</span></span>
+    <button class="icon" id="refresh" aria-label="Refresh history and AutoCal" title="Refresh history and AutoCal">
+      <svg viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 14.8 2M19 16a8 8 0 0 1-14.8-2"/></svg>
+    </button>
+    <button class="icon" id="close" aria-label="Close calibrator" hidden>
+      <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>
+    </button>
+  </header>
+  <div class="workspace">
+    <aside id="history">
+      <button id="picker" aria-expanded="false" aria-controls="shots">
+        <svg viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.4 7M12 7v5l3 2"/></svg>
+        Shot history
+        <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div id="shots">
+        <div id="list"></div>
+        <p id="listStatus" role="status"></p>
+        <button id="more" hidden>Load older shots</button>
+      </div>
+    </aside>
+    <main>
+      <section class="summary">
+        <div>
+          <h2 id="title">Loading shot…</h2>
+          <p id="meta"></p>
+        </div>
+        <div class="stat">Recorded<b id="recorded">—</b></div>
+        <div class="stat">Current<b id="current">—</b></div>
+      </section>
+      <section class="plot">
+        <div class="legend">
+          <span><i></i>Machine flow <small>ml/s</small></span>
+          <span><i></i>Weight flow <small>g/s</small></span>
+          <span><i></i>Original</span>
+        </div>
+        <div id="chart">
+          <canvas id="canvas" tabindex="0" aria-label="Flow over time. Use left and right arrows to inspect readings."></canvas>
+          <output id="tooltip" hidden></output>
+          <p id="empty">Loading measurements…</p>
+        </div>
+      </section>
+      <section class="controls">
+        <div class="controlHead">
+          <h3>Flow multiplier</h3>
+          <output id="multiplier" for="slider">—</output>
+          <span id="delta"></span>
+          <button id="reset">
+            <svg viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.4 7"/></svg>Reset
+          </button>
+        </div>
+        <div class="adjust">
+          <button id="minus" aria-label="Decrease by 0.001">−</button>
+          <div class="track">
+            <input id="slider" type="range" min="350" max="2000" step="1" value="1000" aria-label="Flow multiplier">
+            <div class="ticks" aria-hidden="true"><span>0.350</span><span>2.000</span></div>
+          </div>
+          <button id="plus" aria-label="Increase by 0.001">+</button>
+        </div>
+        <footer>
+          <p id="status" role="status"></p>
+          <button id="apply" class="primary" disabled>Apply to Manual
+            <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+          </button>
+        </footer>
+      </section>
+    </main>
+  </div>
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle">Apply to Manual?</h2>
+    <p id="review"></p>
+    <strong id="change"></strong>
+    <p id="warning">This changes the DE1 flow estimate and can affect extraction. Keep the machine idle until AutoCal finishes.</p>
+    <div><button id="cancel" autofocus>Cancel</button><button class="primary" id="confirm">Apply to Manual</button></div>
+  </dialog>
+  <script type="module">/* scripts */</script>
+</body>
+</html>
