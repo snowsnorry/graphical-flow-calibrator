@@ -15,7 +15,13 @@
     <button class="icon" id="refresh" aria-label="Refresh history and AutoCal" title="Refresh history and AutoCal">
       <svg viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 14.8 2M19 16a8 8 0 0 1-14.8-2"/></svg>
     </button>
-    <button class="icon" id="close" aria-label="Close calibrator" hidden>
+    <button class="icon" id="fullscreen" aria-label="Enter fullscreen" title="Enter fullscreen">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path id="expand" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+        <path id="shrink" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/>
+      </svg>
+    </button>
+    <button class="icon" id="close" aria-label="Back to Streamline" title="Back to Streamline">
       <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>
     </button>
   </header>
@@ -23,10 +29,15 @@
     <aside id="history">
       <button id="picker" aria-expanded="false" aria-controls="shots">
         <svg viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.4 7M12 7v5l3 2"/></svg>
-        Shot history
+        <span id="historyTitle">Shot history</span>
         <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
       </button>
       <div id="shots">
+        <button id="filter" aria-pressed="false" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
+          <span id="filterText">This profile only</span>
+          <svg class="clear" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
         <div id="list"></div>
         <p id="listStatus" role="status"></p>
         <button id="more" hidden>Load older shots</button>

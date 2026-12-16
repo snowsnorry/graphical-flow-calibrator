@@ -9,7 +9,8 @@ export function simulation() {
     return {
       id: 'demo-' + id, timestamp,
       workflow: {
-        profile: { title }, profileHash: title === names[0] ? hash : 'profile:00000000000000000001',
+        profile: { title }, profileHash: title === names[0] ? hash :
+          title === names[2] ? 'profile:00000000000000000001' : 'profile:00000000000000000002',
         machine: { ...machine, flowCalibration: id === 4 ? null : [0.85, 0.839, 0.92, 0.82][id % 4] }
       },
       annotations: { actualDoseWeight: 18, actualYield: 36 + (id * 3 % 9) / 10 }
@@ -42,7 +43,7 @@ export function simulation() {
     const json = (data, status = 200) => ({ status, json: async () => structuredClone(data) });
     if (pathname.endsWith('/shots')) {
       const offset = Number(searchParams.get('offset'));
-      return json({ items: records.slice(offset, offset + 30), total: records.length });
+      return json({ items: records.slice(offset, offset + Number(searchParams.get('limit'))), total: records.length });
     }
     const match = pathname.match(/\/shots\/demo-(\d+)$/);
     if (match && records[+match[1]]) return json({ ...records[+match[1]], measurements: measurements(+match[1]) });

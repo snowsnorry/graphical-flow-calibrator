@@ -15,6 +15,9 @@ test('Streamline accepts the shot menu and the Settings action', { skip: !STREAM
   const result = parse(JSON.parse(plugin.__httpRequestHandler({ endpoint: 'skin' }).body));
   assert.equal(result.surfaces[0].menu, 'shot-history');
   assert.equal(result.surfaces[0].action.presentation, 'overlay');
+  assert.equal(result.surfaces[1].menu, 'profile');
+  assert.equal(result.surfaces[1].action.size, 'full');
+  assert.equal(result.surfaces[1].action.closeButton, false);
   assert.equal(result.settingsOpen.presentation, 'overlay');
 });
 

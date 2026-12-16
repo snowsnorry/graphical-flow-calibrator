@@ -24,8 +24,13 @@ export function client(send) {
   const view = () => get(autocal + '/view').catch(() => null);
   return {
     view,
-    async list(offset) {
-      const page = await get(root + '/shots?limit=30&offset=' + offset + '&order=desc');
+    skinStatus: () => get(root + '/webui/server/status'),
+    async profileTitle(id) {
+      const record = await get(root + '/profiles/' + encodeURIComponent(id));
+      return record.id === id ? record.profile?.title : null;
+    },
+    async list(offset, limit = 30) {
+      const page = await get(root + '/shots?limit=' + limit + '&offset=' + offset + '&order=desc');
       if (!Array.isArray(page.items)) throw Error('Invalid history');
       return page;
     },

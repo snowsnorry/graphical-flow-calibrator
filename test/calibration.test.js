@@ -4,9 +4,38 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { simulation } from '../scripts/demo.js';
 import { client } from '../src/api.js';
+import { skinUrl } from '../src/window.js';
 import { preview, readShot, blockedReason, validMultiplier } from '../src/calibration.js';
 
 const active = () => true;
+test('return links stay on the API host or the current skin port', () => {
+  const url = 'http://tablet.test:8080/api/v1/plugins/test/ui';
+  const status = { serving: true, port: 31234 };
+  const skin = 'http://tablet.test:31234/';
+  assert.equal(skinUrl(url, skin + '?view=brew', status), skin + '?view=brew');
+  assert.equal(skinUrl(url, '/history', status), skin + 'history');
+  assert.equal(skinUrl(url, null), 'http://tablet.test:3000/');
+  for (const unsafe of ['http://tablet.test:9999/', 'http://other.test/', '//outside.test',
+    '/\\outside.test', 'javascript:alert(1)', 'http://user:pass@tablet.test:31234/']) {
+    assert.equal(skinUrl(url, unsafe, status), skin);
+  }
+});
+
+test('only the live skin port can embed the plugin across origins', async () => {
+  const code = readFileSync('dist/graphical-flow-calibrator.reaplugin/plugin.js','utf8');
+  const fetch = async url => {
+    assert.equal(url, 'http://localhost:8080/api/v1/webui/server/status');
+    return { json: async () => ({ serving: true, port: 31234 }) };
+  };
+  const plugin = runInNewContext(code + '\ncreatePlugin({})', { fetch, setTimeout, clearTimeout });
+  const policy = async host => {
+    const request = { endpoint: 'ui', query: {embed:'1'}, headers: {host, referer:'https://outside.test/'} };
+    return (await plugin.__httpRequestHandler(request)).headers['Content-Security-Policy'];
+  };
+  assert.match(await policy('tablet.test:8080'), /frame-ancestors 'self' tablet\.test:31234;/);
+  assert.match(await policy('tablet.test; *'), /frame-ancestors 'self';/);
+  assert.doesNotMatch(await policy('tablet.test:8080'), /outside/);
+});
 async function setup(intercept = () => {}) {
   const calls = [];
   const send = simulation();

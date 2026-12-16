@@ -1,4 +1,5 @@
-const { chromium } = require('playwright');
+const engine = process.env.BROWSER || 'chromium';
+const browserType = require('playwright')[engine];
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {pathToFileURL} = require('node:url');
@@ -7,17 +8,18 @@ const vm = require('node:vm');
   const {simulation} = await import('../scripts/demo.js');
   fs.mkdirSync('output/playwright', {recursive:true});
   const sim = simulation();
-  const plugin = vm.runInNewContext(fs.readFileSync('dist/graphical-flow-calibrator.reaplugin/plugin.js','utf8')+';createPlugin({})');
-  const ui = plugin.__httpRequestHandler({endpoint:'ui',method:'GET'});
-  const browser = await chromium.launch({channel:'chrome',headless:true});
+  const status = { serving: true, port: 32001 };
+  const plugin = vm.runInNewContext(fs.readFileSync('dist/graphical-flow-calibrator.reaplugin/plugin.js','utf8')+';createPlugin({})',
+    {fetch: async () => ({json:async()=>status}), setTimeout, clearTimeout});
+  const browser = await browserType.launch({channel:engine==='chromium'?'chrome':undefined,headless:true});
   try {
     const page = await browser.newPage({viewport:{width:1180,height:740}});
-    page.setDefaultTimeout(4000);
+    page.setDefaultTimeout(6000);
     const errors = [];
     page.on('pageerror', e=>{console.error(e);errors.push(e)});
     const snap = async name=>{
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
-      await page.screenshot({path:'output/playwright/'+name+'.png'});
+      await page.screenshot({path:'output/playwright/'+engine+'-'+name+'.png'});
     };
     await page.goto(pathToFileURL('dist/demo.html').href);
     await page.locator('#apply:enabled').waitFor();
@@ -29,6 +31,10 @@ const vm = require('node:vm');
     await page.mouse.up();
     assert.ok(parseInt(await page.locator('#slider').inputValue()) < 800);
     await snap('adjusted');
+    await page.locator('#filter').click();
+    assert.ok((await page.locator('.row strong').allTextContents()).every(title=>title==='Adaptive v2'));
+    assert.equal(await page.locator('#filter').getAttribute('aria-pressed'),'true');
+    await page.locator('#filter').click();
     await page.locator('#reset').click();
     await page.setViewportSize({width:390,height:844});
     await snap('mobile');
@@ -37,12 +43,29 @@ const vm = require('node:vm');
     await page.locator('#apply:enabled').waitFor();
     assert.equal(await page.locator('#recorded').textContent(),'×0.839');
     await page.setViewportSize({width:1024,height:600});
-    let writes = 0;
+    let writes = 0, skipFirstPage = false;
+    const uiUrl = 'http://127.0.0.1:8080/api/v1/plugins/graphical-flow-calibrator.reaplugin/ui';
+    const skin = 'http://127.0.0.1:32001';
     await page.route('**/*',async route=>{
       const req=route.request(), url = new URL(req.url());
       if(url.pathname==='/skin') return route.fulfill({contentType:'text/html',body:
-        '<script>onmessage=e=>document.title=e.data.type</script><iframe sandbox="allow-scripts allow-same-origin allow-forms" src="/api/v1/plugins/graphical-flow-calibrator.reaplugin/ui?embed=1&shotId=demo-1"></iframe>'});
-      if(url.pathname.endsWith('/ui')) return route.fulfill({status:200,body:ui.body,headers:ui.headers});
+        '<script>onmessage=e=>document.title=e.data.type</script><button id="open" onclick="document.documentElement.requestFullscreen().then(()=>document.querySelector(\'iframe\').src=\''+uiUrl+'?embed=1&shotId=demo-1\')">Open</button>'+
+        '<iframe style="display:block;width:960px;height:560px" sandbox="allow-scripts allow-same-origin allow-forms" src="'+(engine==='chromium'?'about:blank':uiUrl+'?embed=1&shotId=demo-1')+'"></iframe>'});
+      if(url.pathname.endsWith('/ui')) {
+        const ui = await plugin.__httpRequestHandler({endpoint:'ui',method:'GET',headers:{host:url.host},
+          query:Object.fromEntries(url.searchParams)});
+        return route.fulfill({status:200,body:ui.body,headers:{...ui.headers,'X-Frame-Options':'SAMEORIGIN'}});
+      }
+      if(url.pathname==='/api/v1/webui/server/status') return route.fulfill({json:status});
+      if(url.pathname==='/brew') return route.fulfill({contentType:'text/html',body:'Streamline'});
+      if(skipFirstPage && url.pathname==='/api/v1/shots') {
+        const data = await (await sim('/api/v1/shots?offset=0&limit=30',{})).json();
+        const first = url.searchParams.get('offset')==='0';
+        const wrongVersion = structuredClone(data.items[2]);
+        wrongVersion.id = 'other-version';
+        wrongVersion.workflow.profileHash = 'profile:00000000000000000003';
+        return route.fulfill({json:{items:first?[wrongVersion]:[data.items[2]],total:2}});
+      }
       if(req.method()==='POST') {
         assert.equal(url.pathname,'/api/v1/plugins/auto-flow-cal.reaplugin/mode');
         writes++;
@@ -50,7 +73,7 @@ const vm = require('node:vm');
       const result = await sim(req.url(), {method:req.method(),body:req.postData()});
       return route.fulfill({status:result.status,json:await result.json()});
     });
-    await page.goto('http://calibrator.test/api/v1/plugins/graphical-flow-calibrator.reaplugin/ui?shotId=demo-1&theme=light');
+    await page.goto(uiUrl+'?shotId=demo-1&theme=light');
     await page.locator('#apply:enabled').waitFor();
     assert.equal(await page.locator('#recorded').textContent(),'×0.839');
     await page.locator('#slider').press('ArrowRight');
@@ -75,12 +98,35 @@ const vm = require('node:vm');
     await page.getByText('This shot has no usable weight flow.',{exact:false}).waitFor();
     await page.locator('#more').click();
     await page.locator('.row').nth(33).waitFor({state:'attached'});
-    await page.goto('http://calibrator.test/skin');
+    if (engine==='chromium') {
+      await page.locator('#fullscreen').click();
+      await page.waitForFunction(()=>!!document.fullscreenElement);
+      await page.locator('#fullscreen').click();
+      await page.waitForFunction(()=>!document.fullscreenElement);
+    }
+    skipFirstPage = true;
+    await page.goto(uiUrl+'?profileId=profile%3A00000000000000000001&returnTo='+encodeURIComponent(skin+'/brew'));
+    await page.locator('.row').first().waitFor();
+    assert.equal(await page.locator('.row').count(),1);
+    skipFirstPage = false;
+    assert.ok((await page.locator('.row strong').allTextContents()).every(title=>title==='Blooming espresso'));
+    await page.locator('#status.warn').waitFor();
+    await snap('profile');
+    await page.locator('#close').click();
+    await page.waitForURL(skin+'/brew');
+    await page.goto(skin+'/skin');
+    if(engine==='chromium') await page.locator('#open').click();
     await page.waitForFunction(()=>document.title==='streamline:ready');
-    await page.frameLocator('iframe').locator('#close').click();
+    const frame = page.frameLocator('iframe');
+    await frame.locator('#apply:enabled').waitFor();
+    await frame.locator('#fullscreen').click();
+    await frame.locator('#fullscreen[aria-pressed="true"]').waitFor();
+    await frame.locator('#fullscreen').click();
+    await frame.locator('#close').click();
     await page.waitForFunction(()=>document.title==='streamline:close');
+    if(engine==='chromium') assert.ok(await page.evaluate(()=>!!document.fullscreenElement));
     assert.equal(writes,1);
     assert.equal(errors.length,0);
-    console.log('Offline demo and packaged browser flow passed');
+    console.log(engine + ' offline demo, profile history, navigation and packaged browser flow passed');
   } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

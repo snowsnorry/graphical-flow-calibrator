@@ -1,6 +1,6 @@
 # Graphical Flow Calibrator
 
-A Decaid plugin for visually matching DE1 water flow to weight flow from a recorded shot. Version 0.1.0 uses Auto Flow Calibration 2.1.1 to set Manual for the active profile.
+A Decaid plugin for visually matching DE1 water flow to weight flow from a recorded shot. Version 0.1.1 uses Auto Flow Calibration 2.1.1 to set Manual for the active profile.
 
 ![A simulated shot with the adjusted machine flow, weight flow and original curve](docs/preview.png)
 
@@ -14,11 +14,19 @@ A Decaid plugin for visually matching DE1 water flow to weight flow from a recor
    snowsnorry/graphical-flow-calibrator
    ```
 
-4. In Streamline, long-press a shot in history and select **Calibrate flow**. Alternatively, open **Settings → Extensions → Graphical Flow Calibrator → Open** and select a shot. The plugin also serves its page at `/api/v1/plugins/graphical-flow-calibrator.reaplugin/ui` on your Decaid server.
+4. In Streamline, hold the date below the chart and tap **Open · Graphical Flow**. Streamline adds the shortened plugin name to each menu item. You can also use **Settings → Extensions → Graphical Flow Calibrator → Open**.
 
 For manual installation, download the plugin ZIP from the [latest release](https://github.com/snowsnorry/graphical-flow-calibrator/releases/latest) and select **Install plugin → ZIP file**. Leave the ZIP intact. GitHub's automatic source archives do not contain the built plugin.
 
-The long-press action requires a Streamline version with [shot-history menu items](https://github.com/decentespresso/streamline-js/blob/main/docs/plugin-surfaces.md#L339-L364). Use the bundled, same-origin skin for the overlay.
+## Browse shots and return to Streamline
+
+- **From a shot** — use the arrows below the main Streamline chart to browse shots. Hold the date or profile name between the arrows and choose **Open · Graphical Flow**.
+- **From a profile** — long-press a saved profile in the profile selector and choose **Open · Graphical Flow**. Only shots with that exact recipe hash appear. Opening the history does not change the active profile. Older records without a hash are excluded from this filter.
+- **Inside the plugin** — tap **This profile only** above the list to filter by the displayed shot. Tap the highlighted profile name to clear the filter. On narrow screens, expand **Shot history** first.
+- **Fullscreen** — the plugin opens over Streamline to preserve its fullscreen state. On a standalone page, the top-right expand button toggles browser fullscreen where supported. When Streamline or the browser restricts fullscreen, the button hides or restores the history sidebar instead.
+- **Close** — tap **×** at the top right to return to Streamline. A standalone page uses the skin server port reported by Decaid.
+
+The long-press actions require Streamline's [plugin menu support](https://github.com/decentespresso/streamline-js/blob/main/docs/plugin-surfaces.md#L339-L364). You can also open `/api/v1/plugins/graphical-flow-calibrator.reaplugin/ui` on your Decaid server.
 
 ## Calibrate
 

@@ -1,12 +1,14 @@
 import { blockedReason, seconds, validMultiplier, verified } from './calibration.js';
 import { client } from './api.js';
 import { chart } from './chart.js';
+import { setupFullscreen, skinUrl } from './window.js';
 
 export function start(send, demo = false) {
   const api = client(send);
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const embedded = window.parent !== window;
+  setupFullscreen($('fullscreen'));
   if (params.get('theme') === 'light') document.documentElement.classList.add('light');
   $('demo').hidden = !demo;
   if (demo) $('warning').textContent = 'This demo simulates AutoCal locally. It cannot change a machine.';
@@ -16,6 +18,9 @@ export function start(send, demo = false) {
   const dialog = $('confirmDialog');
   let shot = null, view = null, selected = '', generation = 0, busy = false, closed = false;
   let records = new Map(), offset = 0, listing = 0, lastDay = '', message = '', tone = '';
+  const isHash = id => /^profile:[0-9a-f]{20}$/.test(id);
+  let filterId = params.get('profileId') || '';
+  let filterName = '';
   const value = () => Number(slider.value) / 1000;
   const format = n => validMultiplier(n) ? '×' + n.toFixed(3) : '—';
   const title = r => r.workflow?.profile?.title || r.workflow?.name || 'Untitled shot';
@@ -59,6 +64,15 @@ export function start(send, demo = false) {
     records.set(id, row);
     $('list').append(row);
   }
+  function showFilter() {
+    const active = !!filterId;
+    $('filter').disabled = busy || (!active && !isHash(shot?.hash));
+    $('filter').setAttribute('aria-pressed', String(active));
+    $('filterText').textContent = active ? filterName || 'Selected profile' : 'This profile only';
+    $('filter').title = active ? 'Show all profiles' : 'Show only shots with this profile version';
+    $('filter').setAttribute('aria-label', $('filter').title);
+    $('historyTitle').textContent = active && mobile.matches ? 'History · ' + $('filterText').textContent : 'Shot history';
+  }
   async function historyPage(first = false) {
     const ticket = ++listing;
     if (first) {
@@ -66,18 +80,40 @@ export function start(send, demo = false) {
       lastDay = '';
       records.clear();
       $('list').replaceChildren();
+      $('shots').scrollTop = 0;
     }
     $('more').hidden = true;
     $('listStatus').textContent = 'Loading history…';
     try {
-      const page = await api.list(offset);
-      if (ticket !== listing) return;
-      page.items.forEach(append);
-      offset += page.items.length;
-      $('listStatus').textContent = records.size ? '' : 'No shots in history.';
-      $('more').hidden = !page.items.length || offset >= page.total;
+      if (filterId && !isHash(filterId)) {
+        $('listStatus').textContent = 'Save this profile first or clear the filter.';
+        empty('Profile unavailable', 'Choose a saved profile or clear the history filter.');
+        return;
+      }
+      // Decaid can filter by title, but a renamed recipe keeps its hash and
+      // different recipes can share a title. Scan summaries until a match.
+      const before = records.size;
+      let more;
+      do {
+        const page = await api.list(offset, filterId ? 100 : 30);
+        if (ticket !== listing || closed) return;
+        for (const record of page.items) {
+          if (filterId && record?.workflow?.profileHash !== filterId) continue;
+          if (filterId && !filterName) {
+            filterName = title(record);
+            showFilter();
+          }
+          append(record);
+        }
+        offset += page.items.length;
+        more = page.items.length > 0 && offset < page.total;
+      } while (more && records.size === before);
+      $('listStatus').textContent = records.size ? '' : filterId ? 'No shots for this profile version.' : 'No shots in history.';
+      $('more').hidden = !more;
       if (!selected && records.size) select(records.keys().next().value);
-      if (!records.size && !selected) empty('No saved shots', 'Record a shot with a scale, then refresh.');
+      if (!records.size && !selected) empty(filterName || 'No saved shots', filterId ?
+        'No shots for this profile version. Clear the history filter to see all shots.' :
+        'Record a shot with a scale, then refresh.');
     } catch {
       if (ticket !== listing) return;
       $('listStatus').textContent = 'History unavailable. Tap refresh to retry.';
@@ -86,6 +122,7 @@ export function start(send, demo = false) {
   }
 
   function render() {
+    showFilter();
     const v = value();
     const reason = blockedReason(shot, view);
     const applied = !reason && verified(shot, v, view);
@@ -135,6 +172,7 @@ export function start(send, demo = false) {
     try {
       const loaded = await api.shot(id);
       if (ticket !== generation) return;
+      if (filterId && loaded.hash !== filterId) throw Error('This shot does not match the selected profile.');
       shot = loaded;
       slider.value = Math.round(1000 * (previous?.base === shot.base && previous?.hash === shot.hash ? draft : shot.base));
       $('empty').hidden = true;
@@ -161,7 +199,18 @@ export function start(send, demo = false) {
     if (mobile.matches) $('picker').setAttribute('aria-expanded', String($('picker').getAttribute('aria-expanded') !== 'true'));
   };
   $('picker').tabIndex = mobile.matches ? 0 : -1;
-  mobile.onchange = () => { $('picker').tabIndex = mobile.matches ? 0 : -1; };
+  mobile.onchange = () => { $('picker').tabIndex = mobile.matches ? 0 : -1; showFilter(); };
+  $('filter').onclick = () => {
+    if (busy) return;
+    if (filterId) {
+      filterId = filterName = '';
+    } else if (isHash(shot?.hash)) {
+      filterId = shot.hash;
+      filterName = title(shot.record);
+    }
+    showFilter();
+    historyPage(true);
+  };
   $('more').onclick = () => historyPage();
   $('refresh').onclick = () => {
     if (selected) select(selected, true);
@@ -204,19 +253,18 @@ export function start(send, demo = false) {
     }
   };
 
-  let returnTo = null;
-  if (!demo && params.has('returnTo')) {
-    try {
-      const url = new URL(params.get('returnTo'), location.href);
-      if (url.origin === location.origin && /^https?:$/.test(url.protocol)) returnTo = url.href;
-    } catch { /* Ignore malformed navigation parameters. */ }
+  const rawReturn = params.get('returnTo') || params.get('return');
+  let returnTo = skinUrl(location.href, rawReturn);
+  $('close').hidden = demo && !embedded;
+  if (!demo && !embedded) {
+    api.skinStatus().then(status => { returnTo = skinUrl(location.href, rawReturn, status); })
+      .catch(() => { /* Port 3000 is Decaid's stable skin entry point. */ });
   }
-  $('close').hidden = !embedded && !returnTo;
   $('close').onclick = () => {
     if (busy) return;
     closed = true;
     if (embedded) window.parent.postMessage({ type: 'streamline:close' }, '*');
-    else if (returnTo) location.assign(returnTo);
+    else location.assign(returnTo);
   };
   window.addEventListener('pagehide', () => { closed = true; });
   window.addEventListener('pageshow', event => {
@@ -229,6 +277,12 @@ export function start(send, demo = false) {
     window.parent.postMessage({ type: 'streamline:ready' }, '*');
   }
   render();
-  if (params.get('shotId')) select(params.get('shotId'));
+  if (filterId && isHash(filterId)) {
+    const id = filterId;
+    api.profileTitle(id).then(name => {
+      if (id === filterId && name) { filterName = name; showFilter(); }
+    }).catch(() => { /* The first matching shot supplies the title. */ });
+  }
+  if (!filterId && params.get('shotId')) select(params.get('shotId'));
   historyPage(true);
 }

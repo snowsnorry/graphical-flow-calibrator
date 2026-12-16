@@ -18,7 +18,7 @@ function inline(path) {
   if (/^(import|export) /m.test(source) || /<\/script/i.test(source)) throw Error('Cannot inline ' + path);
   return source;
 }
-const common = ['calibration', 'api', 'chart', 'app'].map(name => inline('src/' + name + '.js')).join('\n');
+const common = ['calibration', 'api', 'chart', 'window', 'app'].map(name => inline('src/' + name + '.js')).join('\n');
 const template = read('src/index.html').replace('/* styles */', () => read('src/style.css'));
 const page = init => template.replace('/* scripts */', () => common + '\n' + init);
 const html = page('start(window.fetch.bind(window));');
