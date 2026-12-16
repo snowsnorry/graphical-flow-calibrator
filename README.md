@@ -1,6 +1,6 @@
 # Graphical Flow Calibrator
 
-A Decaid plugin for visually matching DE1 water flow to weight flow from a recorded shot. Version 0.1.2 uses Auto Flow Calibration 2.1.1 to set Manual for the active profile.
+A Decaid plugin for visually matching DE1 water flow to weight flow from a recorded shot. Version 0.1.3 uses Auto Flow Calibration 2.1.1 to set Manual for the active profile.
 
 ![A simulated shot with the adjusted machine flow, weight flow and original curve](docs/preview.png)
 
@@ -31,7 +31,7 @@ The long-press actions require Streamline's [plugin menu support](https://github
 
 ## Calibrate
 
-- **Recorded** is the multiplier stored in the selected shot. **Current** is the last machine reading from AutoCal. The slider starts at the recorded value. Reset returns to that value.
+- **Recorded** is the multiplier stored in the selected shot. **Current** is the last machine reading from AutoCal. The slider and green curve start at **Current**. **Reset** returns to **Current**. Both use **Recorded** when the current reading is unavailable.
 - Drag the slider or use **−** and **+** for 0.001 steps. The range is 0.350–2.000. The green curve shows recorded machine flow multiplied by the selected value and divided by the recorded value. The dashed curve shows the original when it differs. Orange shows scale flow. Inspect readings by touching the plot, hovering, or using the arrow keys on the focused plot.
 - Compare a stable part of the pour after the first drops. Water retained in the puck and scale latency can shift the curves. The display uses the recorded timestamps without shifting or fitting the data. A preview cannot predict the next extraction.
 - With the DE1 idle, tap **Apply to Manual** and review the active profile, machine serial and value. Confirm to switch that profile to Manual. This changes machine calibration and can affect flow-controlled extraction. Keep the machine idle, stay on the same profile and wait for verification. Return to Auto using AutoCal itself.

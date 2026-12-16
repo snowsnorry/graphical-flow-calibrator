@@ -23,6 +23,7 @@ export function start(send, demo = false) {
   let filterId = followBrew ? '' : params.get('profileId') || '';
   let filterName = '';
   const value = () => Number(slider.value) / 1000;
+  const defaultValue = () => validMultiplier(view?.value) ? view.value : shot?.base;
   const format = n => validMultiplier(n) ? '×' + n.toFixed(3) : '—';
   const title = r => r.workflow?.profile?.title || r.workflow?.name || 'Untitled shot';
   function stamp(r) {
@@ -167,7 +168,7 @@ export function start(send, demo = false) {
     slider.style.setProperty('--pct', ((v - 0.35) / 1.65 * 100) + '%');
     slider.setAttribute('aria-valuetext', v.toFixed(3));
     slider.disabled = !shot || busy || resolvingBrew;
-    $('reset').disabled = slider.disabled || v === shot?.base;
+    $('reset').disabled = slider.disabled || v === defaultValue();
     $('minus').disabled = slider.disabled || v <= 0.35;
     $('plus').disabled = slider.disabled || v >= 2;
     $('apply').disabled = busy || resolvingBrew || !!reason || applied || !validMultiplier(v);
@@ -190,7 +191,8 @@ export function start(send, demo = false) {
   async function select(id, preserve = false) {
     if (busy) return;
     const ticket = ++generation;
-    const previous = preserve ? shot : null, draft = value();
+    const draft = value();
+    const previous = preserve && draft !== defaultValue() ? shot : null;
     records.get(selected)?.setAttribute('aria-current', 'false');
     selected = id;
     records.get(id)?.setAttribute('aria-current', 'true');
@@ -204,7 +206,8 @@ export function start(send, demo = false) {
       if (ticket !== generation) return;
       if (filterId && loaded.hash !== filterId) throw Error('This shot does not match the selected profile.');
       shot = loaded;
-      slider.value = Math.round(1000 * (previous?.base === shot.base && previous?.hash === shot.hash ? draft : shot.base));
+      const keepDraft = previous?.base === shot.base && previous?.hash === shot.hash;
+      slider.value = Math.round(1000 * (keepDraft ? draft : shot.base));
       $('empty').hidden = true;
       $('title').textContent = title(shot.record);
       $('meta').textContent = [...stamp(shot.record), shot.duration.toFixed(1) + ' s', amounts(shot.record)].filter(Boolean).join(' · ');
@@ -213,6 +216,8 @@ export function start(send, demo = false) {
       const model = await pending;
       if (ticket !== generation) return;
       view = model;
+      // A slow AutoCal response must not overwrite an adjustment made while loading.
+      if (!keepDraft && value() === shot.base) slider.value = Math.round(1000 * defaultValue());
       message = '';
       render();
     } catch (error) {
@@ -251,7 +256,7 @@ export function start(send, demo = false) {
   slider.oninput = () => adjust(slider.value);
   $('minus').onclick = () => adjust(+slider.value - 1);
   $('plus').onclick = () => adjust(+slider.value + 1);
-  $('reset').onclick = () => adjust(Math.round(shot.base * 1000));
+  $('reset').onclick = () => adjust(Math.round(defaultValue() * 1000));
 
   let review;
   $('apply').onclick = () => {
