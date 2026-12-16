@@ -41,6 +41,7 @@ export function simulation() {
   return async (url, opts) => {
     const { pathname, searchParams } = new URL(url, 'http://demo.invalid');
     const json = (data, status = 200) => ({ status, json: async () => structuredClone(data) });
+    if (pathname.endsWith('/workflow')) return json(records[0].workflow);
     if (pathname.endsWith('/shots')) {
       const offset = Number(searchParams.get('offset'));
       return json({ items: records.slice(offset, offset + Number(searchParams.get('limit'))), total: records.length });

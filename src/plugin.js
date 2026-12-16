@@ -8,7 +8,12 @@ function createPlugin(host) {
     surfaces: [
       // Streamline always appends the first 14 characters of the plugin name.
       { id: 'calibrate-flow', kind: 'menu-item', menu: 'shot-history', label: 'Open', action: open },
-      { id: 'profile-flow', kind: 'menu-item', menu: 'profile', label: 'Open', action: open }
+      { id: 'profile-flow', kind: 'menu-item', menu: 'profile', label: 'Open', action: open },
+      {
+        id: 'brew-flow', kind: 'tile-hint', tile: 'temperature', text: '📈 Flow', size: 'medium',
+        title: 'Calibrate flow for the active profile',
+        action: Object.assign({}, open, { view: 'active-profile' })
+      }
     ]
   };
   return {

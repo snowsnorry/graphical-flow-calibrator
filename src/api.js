@@ -24,6 +24,7 @@ export function client(send) {
   const view = () => get(autocal + '/view').catch(() => null);
   return {
     view,
+    workflow: () => get(root + '/workflow'),
     skinStatus: () => get(root + '/webui/server/status'),
     async profileTitle(id) {
       const record = await get(root + '/profiles/' + encodeURIComponent(id));

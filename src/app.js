@@ -18,8 +18,9 @@ export function start(send, demo = false) {
   const dialog = $('confirmDialog');
   let shot = null, view = null, selected = '', generation = 0, busy = false, closed = false;
   let records = new Map(), offset = 0, listing = 0, lastDay = '', message = '', tone = '';
-  const isHash = id => /^profile:[0-9a-f]{20}$/.test(id);
-  let filterId = params.get('profileId') || '';
+  const isHash = id => typeof id === 'string' && /^profile:[0-9a-f]{20}$/.test(id);
+  let followBrew = params.get('view') === 'active-profile', resolvingBrew = false;
+  let filterId = followBrew ? '' : params.get('profileId') || '';
   let filterName = '';
   const value = () => Number(slider.value) / 1000;
   const format = n => validMultiplier(n) ? '×' + n.toFixed(3) : '—';
@@ -72,6 +73,35 @@ export function start(send, demo = false) {
     $('filter').title = active ? 'Show all profiles' : 'Show only shots with this profile version';
     $('filter').setAttribute('aria-label', $('filter').title);
     $('historyTitle').textContent = active && mobile.matches ? 'History · ' + $('filterText').textContent : 'Shot history';
+  }
+  async function openBrew() {
+    // Resolve the workflow on tap, not when Streamline caches the tile.
+    const ticket = ++listing;
+    ++generation;
+    resolvingBrew = true;
+    render();
+    const workflow = await api.workflow().catch(() => null);
+    if (ticket !== listing || closed) return;
+    resolvingBrew = false;
+    if (!isHash(workflow?.profileHash)) {
+      records.clear();
+      $('list').replaceChildren();
+      $('more').hidden = true;
+      $('listStatus').textContent = 'Active profile unavailable.';
+      selected = filterId = filterName = message = tone = '';
+      shot = view = null;
+      empty('Active profile unavailable', 'Load a profile in Decaid and tap refresh.');
+      return;
+    }
+    if (filterId !== workflow.profileHash) {
+      selected = message = tone = '';
+      shot = view = null;
+    }
+    filterId = workflow.profileHash;
+    filterName = workflow.profile?.title || 'Active profile';
+    if (selected) select(selected, true);
+    else empty(filterName, 'Loading shots for this profile…');
+    historyPage(true);
   }
   async function historyPage(first = false) {
     const ticket = ++listing;
@@ -136,14 +166,14 @@ export function start(send, demo = false) {
     $('delta').textContent = percent ? (percent > 0 ? '+' : '') + percent.toFixed(1) + '%' : '';
     slider.style.setProperty('--pct', ((v - 0.35) / 1.65 * 100) + '%');
     slider.setAttribute('aria-valuetext', v.toFixed(3));
-    slider.disabled = !shot || busy;
+    slider.disabled = !shot || busy || resolvingBrew;
     $('reset').disabled = slider.disabled || v === shot?.base;
     $('minus').disabled = slider.disabled || v <= 0.35;
     $('plus').disabled = slider.disabled || v >= 2;
-    $('apply').disabled = busy || !!reason || applied || !validMultiplier(v);
-    $('refresh').disabled = busy;
+    $('apply').disabled = busy || resolvingBrew || !!reason || applied || !validMultiplier(v);
+    $('refresh').disabled = busy || resolvingBrew;
     $('close').disabled = busy;
-    $('history').inert = busy;
+    $('history').inert = busy || resolvingBrew;
     $('status').className = tone || (shot && reason ? 'warn' : '');
     $('status').textContent = message || (shot ? reason || (applied ? 'Manual already matches this value.' :
       'Adjust the multiplier to align the flow curves.') : '');
@@ -203,6 +233,7 @@ export function start(send, demo = false) {
   $('filter').onclick = () => {
     if (busy) return;
     if (filterId) {
+      followBrew = false;
       filterId = filterName = '';
     } else if (isHash(shot?.hash)) {
       filterId = shot.hash;
@@ -213,6 +244,7 @@ export function start(send, demo = false) {
   };
   $('more').onclick = () => historyPage();
   $('refresh').onclick = () => {
+    if (followBrew) return openBrew();
     if (selected) select(selected, true);
     historyPage(true);
   };
@@ -277,6 +309,7 @@ export function start(send, demo = false) {
     window.parent.postMessage({ type: 'streamline:ready' }, '*');
   }
   render();
+  if (followBrew) return openBrew();
   if (filterId && isHash(filterId)) {
     const id = filterId;
     api.profileTitle(id).then(name => {

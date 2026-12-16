@@ -7,7 +7,7 @@ import { client } from '../src/api.js';
 
 const { AUTOCAL_JS, STREAMLINE_SURFACES_JS } = process.env;
 
-test('Streamline accepts the shot menu and the Settings action', { skip: !STREAMLINE_SURFACES_JS }, () => {
+test('Streamline accepts the Brew button, menus and Settings action', { skip: !STREAMLINE_SURFACES_JS }, () => {
   const parser = readFileSync(STREAMLINE_SURFACES_JS, 'utf8').replace(/^export /gm, '');
   const parse = runInNewContext(parser + '\nparseSkinAnswer');
   const code = readFileSync('dist/graphical-flow-calibrator.reaplugin/plugin.js', 'utf8');
@@ -19,6 +19,15 @@ test('Streamline accepts the shot menu and the Settings action', { skip: !STREAM
   assert.equal(result.surfaces[1].action.size, 'full');
   assert.equal(result.surfaces[1].action.closeButton, false);
   assert.equal(result.settingsOpen.presentation, 'overlay');
+  const brew = result.surfaces.find(s => s.id === 'brew-flow');
+  assert.equal(brew.kind, 'tile-hint');
+  assert.equal(brew.tile, 'temperature');
+  assert.equal(brew.text, '📈 Flow');
+  assert.equal(brew.action.type, 'open');
+  assert.equal(brew.action.view, 'active-profile');
+  assert.equal(brew.action.presentation, 'overlay');
+  assert.equal(brew.action.size, 'full');
+  assert.equal(result.settingsOpen.view, '');
 });
 
 test('AutoCal 2.1.1 on a simulated Decaid host accepts the Manual request', { skip: !AUTOCAL_JS }, async () => {
