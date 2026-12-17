@@ -24,17 +24,23 @@ export function simulation() {
   function measurements(id) {
     const start = Date.parse(records[id].timestamp);
     const duration = 32 - id % 5 * 1.5;
+    let weight = 0, last = 0;
     return Array.from({length: Math.round(duration * 10) + 1}, (_, i) => {
       const t = i / 10;
       const pour = Math.max(0, t - 8);
       const tail = Math.max(0, Math.min(1, (duration - t) / 1.2));
       const rate = 1.16 + 0.03 * pour + 0.12 * Math.sin(t * 0.72) + 0.035 * Math.sin(t * 3.8 + id);
+      const factor = id === 0 ? 1.177 - 0.005 * (t - 20) : 1.17 - id % 4 * 0.075;
       const flow = (t < 8 ? 4.7 * (1 - Math.exp(-t * 3)) / (1 + Math.exp((t - 5.3) * 2)) +
-        1.18 / (1 + Math.exp((6.4 - t) * 3)) : rate * (1.17 - id % 4 * 0.075)) * tail;
+        1.18 / (1 + Math.exp((6.4 - t) * 3)) : rate * factor) * tail;
       const weightFlow = Math.max(0, (rate + 0.05 * Math.sin(6 * t)) * (1 - Math.exp(-pour / 1.7)) * tail);
+      weight += (last + weightFlow) * 0.05;
+      last = weightFlow;
+      const pressure = id === 5 ? 5 + Math.sin(5 * t) : Math.min(t, 6);
+      const profileFrame = t < 8 ? 0 : id === 2 && t > duration - 2 ? 2 : 1;
       return {
-        machine: { timestamp: start + i * 100, flow },
-        scale: id === 3 ? null : { timestamp: start + i * 100, weightFlow }
+        machine: { timestamp: start + i * 100, flow, pressure, profileFrame, state: 'espresso' },
+        scale: id === 3 ? null : { timestamp: start + i * 100, weightFlow, weight: id === 6 ? weight * 0.75 : weight }
       };
     });
   }

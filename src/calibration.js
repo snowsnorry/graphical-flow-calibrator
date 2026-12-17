@@ -44,7 +44,7 @@ export function readShot(record, requestedId) {
   const relative = points => points.map(([t, v]) => [t - start, v]);
   const weights = relative(scale).filter(([t]) => t >= 0 && t <= duration);
   if (weights.length < 2 || !weights.some(p => p[1] > 0)) throw Error('Scale and machine data do not overlap.');
-  return { record, machine, hash: workflow.profileHash, base, duration, flow: relative(flow), scale: weights };
+  return { record, machine, hash: workflow.profileHash, base, start, duration, flow: relative(flow), scale: weights };
 }
 
 export function preview(flow, base, value) {

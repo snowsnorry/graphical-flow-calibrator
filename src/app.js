@@ -1,6 +1,7 @@
 import { blockedReason, seconds, validMultiplier, verified } from './calibration.js';
 import { client } from './api.js';
 import { chart } from './chart.js';
+import { rangeControls, percentage } from './range.js';
 import { crossOriginFrame, isLiveSkin, setupFullscreen, skinUrl } from './window.js';
 
 export function start(send, demo = false) {
@@ -14,10 +15,12 @@ export function start(send, demo = false) {
   $('demo').hidden = !demo;
   if (demo) $('warning').textContent = 'This demo simulates AutoCal locally. It cannot change a machine.';
   const plot = chart($('canvas'), $('tooltip'));
+  const range = rangeControls($, adjust, format);
   const mobile = matchMedia('(max-width:760px)');
   const slider = $('slider');
   const dialog = $('confirmDialog');
   let shot = null, view = null, selected = '', generation = 0, busy = false, closed = false;
+  let adjusted = false;
   let records = new Map(), offset = 0, listing = 0, lastDay = '', message = '', tone = '';
   const isHash = id => typeof id === 'string' && /^profile:[0-9a-f]{20}$/.test(id);
   let followBrew = params.get('view') === 'active-profile', resolvingBrew = false;
@@ -25,7 +28,7 @@ export function start(send, demo = false) {
   let filterName = '';
   const value = () => Number(slider.value) / 1000;
   const defaultValue = () => validMultiplier(view?.value) ? view.value : shot?.base;
-  const format = n => validMultiplier(n) ? '×' + n.toFixed(3) : '—';
+  function format(n) { return validMultiplier(n) ? '×' + n.toFixed(3) : '—'; }
   const title = r => r.workflow?.profile?.title || r.workflow?.name || 'Untitled shot';
   function stamp(r) {
     const date = new Date(seconds(r.timestamp) * 1000);
@@ -164,11 +167,11 @@ export function start(send, demo = false) {
     $('current').textContent = format(view?.value);
     $('recorded').textContent = format(shot?.base);
     $('multiplier').textContent = shot ? format(v) : '—';
-    const percent = shot ? (v / defaultValue() - 1) * 100 : 0;
-    $('delta').textContent = percent ? (percent > 0 ? '+' : '') + percent.toFixed(1) + '%' : '';
+    $('delta').textContent = shot ? percentage(v, defaultValue()) : '';
     slider.style.setProperty('--pct', ((v - 0.35) / 1.65 * 100) + '%');
     slider.setAttribute('aria-valuetext', v.toFixed(3));
     slider.disabled = !shot || busy || resolvingBrew;
+    range(shot, v, defaultValue(), slider.disabled);
     $('reset').disabled = slider.disabled || v === defaultValue();
     $('minus').disabled = slider.disabled || v <= 0.35;
     $('plus').disabled = slider.disabled || v >= 2;
@@ -207,6 +210,7 @@ export function start(send, demo = false) {
       if (ticket !== generation) return;
       if (filterId && loaded.hash !== filterId) throw Error('This shot does not match the selected profile.');
       shot = loaded;
+      adjusted = false;
       const keepDraft = previous?.base === shot.base && previous?.hash === shot.hash;
       slider.value = Math.round(1000 * (keepDraft ? draft : shot.base));
       $('empty').hidden = true;
@@ -218,7 +222,7 @@ export function start(send, demo = false) {
       if (ticket !== generation) return;
       view = model;
       // A slow AutoCal response must not overwrite an adjustment made while loading.
-      if (!keepDraft && value() === shot.base) slider.value = Math.round(1000 * defaultValue());
+      if (!keepDraft && !adjusted) slider.value = Math.round(1000 * defaultValue());
       message = '';
       render();
     } catch (error) {
@@ -226,7 +230,8 @@ export function start(send, demo = false) {
     }
   }
   function adjust(n) {
-    if (!shot || busy) return;
+    if (!shot || busy || resolvingBrew) return;
+    adjusted = true;
     slider.value = n;
     if (view) message = tone = '';
     render();

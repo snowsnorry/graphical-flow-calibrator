@@ -19,7 +19,9 @@ export function chart(canvas, tooltip) {
     ctx.scale(ratio, ratio);
     const { flow, scale, duration, base } = shot;
     const adjusted = preview(flow, base, value);
-    const left = 34, right = w - 19, top = 16, bottom = h - 26;
+    const style = getComputedStyle(canvas);
+    const inset = key => parseFloat(style.getPropertyValue('--' + key));
+    const left = inset('left'), right = w - inset('right'), top = inset('top'), bottom = h - inset('bottom');
     area = { left, right };
     let peak = 1, low = 0;
     for (const data of [flow, scale, adjusted]) {
@@ -33,7 +35,7 @@ export function chart(canvas, tooltip) {
       const magnitude = 10 ** Math.floor(Math.log10(rough));
       return [1, 2, 2.5, 5, 10].find(n => n * magnitude >= rough) * magnitude;
     };
-    const dy = step(peak - low, Math.max(3, Math.floor((bottom - top) / 38)));
+    const dy = step(peak - low, Math.max(3, Math.floor((bottom - top) / 26)));
     const dx = step(duration, Math.max(3, Math.floor((right - left) / 64)));
     const min = Math.floor(low / dy) * dy, max = Math.ceil(peak / dy) * dy;
     const x = t => left + t / duration * (right - left);

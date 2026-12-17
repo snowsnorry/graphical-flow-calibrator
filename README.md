@@ -1,8 +1,8 @@
 # Graphical Flow Calibrator
 
-A Decaid plugin for visually comparing DE1 water flow with weight flow from a recorded shot. Version 0.1.4 uses Auto Flow Calibration 2.1.1 to set Manual for the active profile.
+A Decaid plugin for visually comparing DE1 water flow with weight flow from a recorded shot. Version 0.1.5 highlights a steady interval and suggests a starting multiplier. It uses Auto Flow Calibration 2.1.1 to set Manual for the active profile.
 
-![A simulated shot with the adjusted machine flow, weight flow and original curve](docs/preview.png)
+![A simulated shot with a 17–23 second interval, a suggested multiplier of 0.722 and a manual selection of 0.717](docs/preview.png)
 
 ## Install on Decaid
 
@@ -32,9 +32,19 @@ The long-press actions require Streamline's [plugin menu support](https://github
 ## Calibrate
 
 - **Recorded** is the multiplier stored in the selected shot. **Current** is the last machine reading from AutoCal. The slider and green curve start at **Current**. **Reset** returns to **Current**. The percentage shows the change from **Current** to the selected value. For example, going from 0.835 to 0.722 is a 13.5% decrease. When **Current** is unavailable, the slider, Reset and percentage use **Recorded** instead.
+- **Blue interval** highlights a steady part of the shot. Drag either handle, use its arrow keys, or tap a time and adjust in 0.5 s steps. The minimum length is 2.5 s. **Auto range** restores the original interval. If no stable interval was found, tap **Select range** to inspect one manually.
+- **Suggested** is a starting point for the highlighted interval. The blue marker shows it on the slider. Changing the interval updates the suggestion and its percentage only. Tap **Preview** to copy it to the slider and update the green curve. Further range edits leave your selection alone. **Reset** keeps the interval.
 - Drag the slider or use **−** and **+** for 0.001 steps. The range is 0.350–2.000. The green curve shows recorded machine flow multiplied by the selected value and divided by the recorded value. The dashed curve shows the original when it differs. Orange shows scale flow. Inspect readings by touching the plot, hovering, or using the arrow keys on the focused plot.
 - Compare a stable part of the pour after the first drops. The machine estimates volume flow (ml/s) and the scale measures mass flow (g/s). Water density, dissolved coffee and water retained in the puck can keep the curves from matching exactly. Scale latency can also shift the readings in time. The display uses the recorded timestamps without shifting or fitting the data. A preview cannot predict the next extraction.
 - With the DE1 idle, tap **Apply to Manual** and review the active profile, machine serial and value. Confirm to switch that profile to Manual. This changes machine calibration and can affect flow-controlled extraction. Keep the machine idle, stay on the same profile and wait for verification. Return to Auto using AutoCal itself.
+
+### How the suggestion works
+
+The browser checks the last extraction stage first, then earlier stages if needed. Within one stage it looks for the longest steady interval, preferring the later of equally long matches. It averages each sensor's flow over one-second windows every 0.5 s using the original timestamps. Each window must start at 5 g or more with rising weight, both flows averaging at least 0.3 in their respective units, no measurement gap over 0.5 s, and pressure varying by at most 0.5 bar.
+
+The largest scale-to-machine flow ratio may exceed the smallest by at most 7%. **Suggested** equals **Recorded** times the median ratio, rounded to 0.001. The calculation never uses the slider value as an input.
+
+An explanation replaces the suggestion if readings are missing or appear frozen, integrated scale flow differs from weight gain by more than 10%, or shifting the scale readings by 0.5 s changes the estimate by more than 5%. The shift check needs three paired windows within the same stage and never changes the displayed curve. Estimates outside 0.350–2.000 are withheld. You can still compare the curves and adjust the slider by hand. Only the confirmed **Apply to Manual** action sends the selected value to AutoCal.
 
 ## Compatibility and recovery
 
@@ -51,7 +61,7 @@ Tested on a physical DE1. The current integration targets [AutoCal's own UI cont
 
 ## Try it offline
 
-After building, open `dist/demo.html` in a browser. The demo uses synthetic shots and a simulated AutoCal. It needs no server, cannot reach your machine and forgets changes when reloaded. Try the first shot and move the multiplier down to about 0.73. That number is specific to the demo.
+After building, open `dist/demo.html` in a browser. The demo uses synthetic shots and a simulated AutoCal. It needs no server, cannot reach your machine and forgets changes when reloaded. On the first shot, select 17–23 s and tap **Preview** to try the suggested 0.722. This number is specific to the demo.
 
 ## Build and test
 
