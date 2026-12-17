@@ -1,13 +1,14 @@
 import { blockedReason, seconds, validMultiplier, verified } from './calibration.js';
 import { client } from './api.js';
 import { chart } from './chart.js';
-import { setupFullscreen, skinUrl } from './window.js';
+import { crossOriginFrame, isLiveSkin, setupFullscreen, skinUrl } from './window.js';
 
 export function start(send, demo = false) {
   const api = client(send);
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const embedded = window.parent !== window;
+  let skinVerified = demo || !crossOriginFrame();
   setupFullscreen($('fullscreen'));
   if (params.get('theme') === 'light') document.documentElement.classList.add('light');
   $('demo').hidden = !demo;
@@ -68,7 +69,7 @@ export function start(send, demo = false) {
   }
   function showFilter() {
     const active = !!filterId;
-    $('filter').disabled = busy || (!active && !isHash(shot?.hash));
+    $('filter').disabled = !skinVerified || busy || (!active && !isHash(shot?.hash));
     $('filter').setAttribute('aria-pressed', String(active));
     $('filterText').textContent = active ? filterName || 'Selected profile' : 'This profile only';
     $('filter').title = active ? 'Show all profiles' : 'Show only shots with this profile version';
@@ -163,7 +164,7 @@ export function start(send, demo = false) {
     $('current').textContent = format(view?.value);
     $('recorded').textContent = format(shot?.base);
     $('multiplier').textContent = shot ? format(v) : '—';
-    const percent = shot ? (v / shot.base - 1) * 100 : 0;
+    const percent = shot ? (v / defaultValue() - 1) * 100 : 0;
     $('delta').textContent = percent ? (percent > 0 ? '+' : '') + percent.toFixed(1) + '%' : '';
     slider.style.setProperty('--pct', ((v - 0.35) / 1.65 * 100) + '%');
     slider.setAttribute('aria-valuetext', v.toFixed(3));
@@ -174,10 +175,10 @@ export function start(send, demo = false) {
     $('apply').disabled = busy || resolvingBrew || !!reason || applied || !validMultiplier(v);
     $('refresh').disabled = busy || resolvingBrew;
     $('close').disabled = busy;
-    $('history').inert = busy || resolvingBrew;
+    $('history').inert = !skinVerified || busy || resolvingBrew;
     $('status').className = tone || (shot && reason ? 'warn' : '');
     $('status').textContent = message || (shot ? reason || (applied ? 'Manual already matches this value.' :
-      'Adjust the multiplier to align the flow curves.') : '');
+      'Compare the curves during steady flow.') : '');
     plot(shot, v);
   }
 
@@ -248,11 +249,11 @@ export function start(send, demo = false) {
     historyPage(true);
   };
   $('more').onclick = () => historyPage();
-  $('refresh').onclick = () => {
+  function refresh() {
     if (followBrew) return openBrew();
     if (selected) select(selected, true);
     historyPage(true);
-  };
+  }
   slider.oninput = () => adjust(slider.value);
   $('minus').onclick = () => adjust(+slider.value - 1);
   $('plus').onclick = () => adjust(+slider.value + 1);
@@ -313,14 +314,32 @@ export function start(send, demo = false) {
     });
     window.parent.postMessage({ type: 'streamline:ready' }, '*');
   }
-  render();
-  if (followBrew) return openBrew();
-  if (filterId && isHash(filterId)) {
-    const id = filterId;
-    api.profileTitle(id).then(name => {
-      if (id === filterId && name) { filterName = name; showFilter(); }
-    }).catch(() => { /* The first matching shot supplies the title. */ });
+  async function load() {
+    // Verify the live skin before requesting shots, profiles or AutoCal.
+    if (!skinVerified) {
+      empty('Connecting to Streamline…', 'Checking the active skin…');
+      $('refresh').disabled = true;
+      const status = await api.skinStatus().catch(() => null);
+      if (closed) return;
+      skinVerified = isLiveSkin(location.href, document.referrer, status);
+      if (!skinVerified) {
+        empty('Cannot verify Streamline', 'Check the Decaid connection, then tap refresh to retry or × to close.');
+        $('refresh').onclick = load;
+        return;
+      }
+      empty('Loading shot…', 'Loading measurements…');
+    }
+    $('refresh').onclick = refresh;
+    render();
+    if (followBrew) return openBrew();
+    if (filterId && isHash(filterId)) {
+      const id = filterId;
+      api.profileTitle(id).then(name => {
+        if (id === filterId && name) { filterName = name; showFilter(); }
+      }).catch(() => { /* The first matching shot supplies the title. */ });
+    }
+    if (!filterId && params.get('shotId')) select(params.get('shotId'));
+    historyPage(true);
   }
-  if (!filterId && params.get('shotId')) select(params.get('shotId'));
-  historyPage(true);
+  return load();
 }

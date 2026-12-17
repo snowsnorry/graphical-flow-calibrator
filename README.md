@@ -1,6 +1,6 @@
 # Graphical Flow Calibrator
 
-A Decaid plugin for visually matching DE1 water flow to weight flow from a recorded shot. Version 0.1.3 uses Auto Flow Calibration 2.1.1 to set Manual for the active profile.
+A Decaid plugin for visually comparing DE1 water flow with weight flow from a recorded shot. Version 0.1.4 uses Auto Flow Calibration 2.1.1 to set Manual for the active profile.
 
 ![A simulated shot with the adjusted machine flow, weight flow and original curve](docs/preview.png)
 
@@ -31,9 +31,9 @@ The long-press actions require Streamline's [plugin menu support](https://github
 
 ## Calibrate
 
-- **Recorded** is the multiplier stored in the selected shot. **Current** is the last machine reading from AutoCal. The slider and green curve start at **Current**. **Reset** returns to **Current**. Both use **Recorded** when the current reading is unavailable.
+- **Recorded** is the multiplier stored in the selected shot. **Current** is the last machine reading from AutoCal. The slider and green curve start at **Current**. **Reset** returns to **Current**. The percentage shows the change from **Current** to the selected value. For example, going from 0.835 to 0.722 is a 13.5% decrease. When **Current** is unavailable, the slider, Reset and percentage use **Recorded** instead.
 - Drag the slider or use **−** and **+** for 0.001 steps. The range is 0.350–2.000. The green curve shows recorded machine flow multiplied by the selected value and divided by the recorded value. The dashed curve shows the original when it differs. Orange shows scale flow. Inspect readings by touching the plot, hovering, or using the arrow keys on the focused plot.
-- Compare a stable part of the pour after the first drops. Water retained in the puck and scale latency can shift the curves. The display uses the recorded timestamps without shifting or fitting the data. A preview cannot predict the next extraction.
+- Compare a stable part of the pour after the first drops. The machine estimates volume flow (ml/s) and the scale measures mass flow (g/s). Water density, dissolved coffee and water retained in the puck can keep the curves from matching exactly. Scale latency can also shift the readings in time. The display uses the recorded timestamps without shifting or fitting the data. A preview cannot predict the next extraction.
 - With the DE1 idle, tap **Apply to Manual** and review the active profile, machine serial and value. Confirm to switch that profile to Manual. This changes machine calibration and can affect flow-controlled extraction. Keep the machine idle, stay on the same profile and wait for verification. Return to Auto using AutoCal itself.
 
 ## Compatibility and recovery
@@ -43,10 +43,11 @@ Preview needs usable recorded machine flow, weight flow and a valid historical m
 The graphical plugin only serves UI and menu data. The browser reads Decaid shot history and AutoCal's view, rechecks the reviewed context and sends a single confirmed Manual request to AutoCal's mode endpoint. It never writes to the machine or edits shot history directly. AutoCal's own checks still apply.
 
 - **Preview only** — load the matching profile, verify the connected DE1 and tap refresh. Check AutoCal if its controls are unavailable.
+- **Cannot verify Streamline** — the overlay checks the active skin port before loading shots. Check the Decaid connection and tap refresh to retry, or close the overlay and reopen it from Streamline.
 - **Pending or unconfirmed** — check AutoCal's panel and the actual multiplier before brewing or attempting another change. A timeout does not cancel a queued command. No write is automatically retried.
 - **Verified** — AutoCal returned Manual for the correct profile and machine with both the saved and live values matching the selection.
 
-The current integration targets [AutoCal's own UI contract](https://github.com/tadelv/decaid-de1-autocal-plugin/blob/v2.1.1/src/ui.js#L474-L504). Future versions may change it. Tested with a simulated host and browser fixtures. Physical DE1 and tablet testing is still needed.
+Tested on a physical DE1. The current integration targets [AutoCal's own UI contract](https://github.com/tadelv/decaid-de1-autocal-plugin/blob/v2.1.1/src/ui.js#L474-L504). Future versions may change it.
 
 ## Try it offline
 
@@ -73,8 +74,15 @@ npm test
 
 For the optional browser smoke test, make the Playwright package and Chrome available, then run `node test/browser.cjs` after building. Screenshots go to `output/playwright/`.
 
+## Credits
+
+Decaid plugin by Oleg Philippov. Thanks to Damian Brakel (Damian-AU) for the original [Graphical Flow Calibrator](https://github.com/Damian-AU/Graphical_Flow_Calibrator), which inspired this plugin.
+
+## License
+
+This Decaid plugin is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). The installable ZIP includes the full license text in `plugin.js`.
+
 ## References
 
-- [Original Graphical Flow Calibrator by Damian-AU](https://github.com/Damian-AU/Graphical_Flow_Calibrator)
 - [Decaid plugin guide](https://github.com/decentespresso/decaid/blob/main/doc/Plugins.md)
 - [Decaid shot history API](https://github.com/decentespresso/decaid/blob/main/doc/Skins.md#L1291-L1413)

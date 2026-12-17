@@ -1,3 +1,21 @@
+export function crossOriginFrame() {
+  if (window.parent === window) return false;
+  try { return window.parent.location.origin !== location.origin; }
+  catch { return true; }
+}
+
+// Unlike standalone navigation, an overlay must never guess a fallback port.
+export function isLiveSkin(current, referrer, status) {
+  const port = status?.port;
+  if (status?.serving !== true || !Number.isInteger(port) || port < 1 || port > 65535) return false;
+  try {
+    const skin = new URL(current);
+    skin.port = String(port);
+    const parent = new URL(referrer);
+    return !parent.username && !parent.password && parent.origin === skin.origin;
+  } catch { return false; }
+}
+
 // Standalone pages must return to the active skin port on the same host.
 export function skinUrl(current, raw, status) {
   const page = new URL(current);
@@ -20,9 +38,7 @@ export function setupFullscreen(button) {
   const active = () => document.fullscreenElement || document.webkitFullscreenElement;
   // WebKit can report a permissions error just reading fullscreenEnabled in
   // a cross-origin sandbox. Streamline does not delegate that permission.
-  const crossOriginFrame = window.parent !== window &&
-    (!document.referrer || new URL(document.referrer).origin !== location.origin);
-  let focusOnly = crossOriginFrame || !request || !exit ||
+  let focusOnly = crossOriginFrame() || !request || !exit ||
     !(document.fullscreenEnabled ?? document.webkitFullscreenEnabled);
 
   function sync() {

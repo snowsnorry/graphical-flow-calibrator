@@ -36,23 +36,17 @@ function createPlugin(host) {
         return reply(200, PAGE);
       }
       if (!request.query || request.query.embed !== '1') return page('');
-      // A Decaid skin and its plugins can be served on different ports.
-      // Allow only the skin on this host. Never reflect arbitrary origins.
+      // The plugin runtime need not provide URL. Rebuild only the origin,
+      // never copy arbitrary header text into CSP. The browser checks the
+      // live skin port before starting the calibrator.
       var source = request.headers || {};
-      var hostname = String(source.host || source.Host || '').match(/^([a-z0-9.-]+|\[[0-9a-f:]+\])(?::\d+)?$/i);
-      if (!hostname) return page('');
-      var timer;
-      var deadline = new Promise(function (resolve) {
-        timer = setTimeout(function () { resolve(null); }, 800);
-      });
-      var state = fetch('http://localhost:8080/api/v1/webui/server/status', { method: 'GET' })
-        .then(function (res) { return res.json(); }).catch(function () { return null; });
-      return Promise.race([state, deadline]).then(function (info) {
-        clearTimeout(timer);
-        var port = info && info.serving && info.port;
-        if (!Number.isInteger(port) || port < 1 || port > 65535) return page('');
-        return page(' ' + hostname[1] + ':' + port);
-      });
+      var host = String(source.host || source.Host || '').toLowerCase().match(/^([a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::(\d{1,5}))?$/);
+      var ref = String(source.referer || source.Referer || '').toLowerCase().match(/^(https?):\/\/([a-z0-9.-]+)(?::(\d{1,5}))?(?:\/[^\s\\]*)?$/);
+      if (!host || !ref || host[1] !== ref[2]) return page('');
+      if (host[2] && (+host[2] < 1 || +host[2] > 65535)) return page('');
+      var port = ref[3] ? +ref[3] : (ref[1] === 'https' ? 443 : 80);
+      if (port < 1 || port > 65535) return page('');
+      return page(' ' + ref[1] + '://' + host[1] + ':' + port);
     }
   };
 }

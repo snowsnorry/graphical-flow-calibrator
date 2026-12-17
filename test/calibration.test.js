@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { simulation } from '../scripts/demo.js';
 import { client } from '../src/api.js';
-import { skinUrl } from '../src/window.js';
+import { isLiveSkin, skinUrl } from '../src/window.js';
 import { preview, readShot, blockedReason, validMultiplier } from '../src/calibration.js';
 
 const active = () => true;
@@ -21,20 +21,35 @@ test('return links stay on the API host or the current skin port', () => {
   }
 });
 
-test('only the live skin port can embed the plugin across origins', async () => {
+test('overlay responds synchronously and limits framing to an exact same-host origin', () => {
   const code = readFileSync('dist/graphical-flow-calibrator.reaplugin/plugin.js','utf8');
-  const fetch = async url => {
-    assert.equal(url, 'http://localhost:8080/api/v1/webui/server/status');
-    return { json: async () => ({ serving: true, port: 31234 }) };
+  const plugin = runInNewContext(code + '\ncreatePlugin({})');
+  const policy = (referer, host = 'tablet.test:9100', embed = '1') => {
+    const request = { endpoint: 'ui', query: {embed}, headers: {host, referer} };
+    return plugin.__httpRequestHandler(request).headers['Content-Security-Policy'];
   };
-  const plugin = runInNewContext(code + '\ncreatePlugin({})', { fetch, setTimeout, clearTimeout });
-  const policy = async host => {
-    const request = { endpoint: 'ui', query: {embed:'1'}, headers: {host, referer:'https://outside.test/'} };
-    return (await plugin.__httpRequestHandler(request)).headers['Content-Security-Policy'];
-  };
-  assert.match(await policy('tablet.test:8080'), /frame-ancestors 'self' tablet\.test:31234;/);
-  assert.match(await policy('tablet.test; *'), /frame-ancestors 'self';/);
-  assert.doesNotMatch(await policy('tablet.test:8080'), /outside/);
+  const self = /frame-ancestors 'self';/;
+  const ref = 'http://Tablet.test:31234/brew?shot=123';
+  assert.match(policy(ref), /frame-ancestors 'self' http:\/\/tablet\.test:31234;/);
+  assert.match(policy('https://tablet.test/'), /frame-ancestors 'self' https:\/\/tablet\.test:443;/);
+  assert.match(policy(ref, 'tablet.test:8080', '0'), self);
+  for (const host of ['', 'tablet.test; *', 'tablet.test:65536', '*.test']) assert.match(policy(ref, host), self);
+  for (const invalid of [undefined, 'http://outside.test/', 'http://tablet.test.evil/', 'http://tablet.test@evil/',
+    'http://user@tablet.test/', 'file://tablet.test/', 'http://tablet.test:0/', 'http://tablet.test:65536/',
+    'http://tablet.test:3000; *', 'http://tablet.test:31234/\r\nX-Fake: test']) assert.match(policy(invalid), self);
+});
+
+test('cross-port frames require a live matching skin, with no default port fallback', () => {
+  const url = 'http://tablet.test:9100/ui';
+  const status = { serving: true, port: 31234 };
+  assert.ok(isLiveSkin(url, 'http://tablet.test:31234/brew', status));
+  for (const ref of ['', 'https://tablet.test:31234/', 'http://tablet.test:3000/', 'http://outside.test:31234/']) {
+    assert.equal(isLiveSkin(url, ref, status), false);
+  }
+  for (const bad of [null, {}, { serving:false, port:3000 }, { serving:true, port:'3000' },
+    { serving:true, port:0 }, { serving:true, port:65536 }]) {
+    assert.equal(isLiveSkin(url, 'http://tablet.test:3000/', bad), false);
+  }
 });
 async function setup(intercept = () => {}) {
   const calls = [];
@@ -55,6 +70,8 @@ test('the package exposes only the menu and static UI', () => {
   const plugin = runInNewContext(code + '\ncreatePlugin({})');
   assert.equal(plugin.id, manifest.id);
   assert.equal(plugin.version, manifest.version);
+  assert.equal(manifest.author, 'Oleg Philippov');
+  assert.ok(code.includes(readFileSync('LICENSE','utf8')));
   assert.deepEqual(manifest.permissions, ['api']);
   const handle = plugin.__httpRequestHandler;
   assert.equal(handle({endpoint:'ui', method:'POST'}).status, 405);

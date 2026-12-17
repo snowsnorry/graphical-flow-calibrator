@@ -22,7 +22,9 @@ const common = ['calibration', 'api', 'chart', 'window', 'app'].map(name => inli
 const template = read('src/index.html').replace('/* styles */', () => read('src/style.css'));
 const page = init => template.replace('/* scripts */', () => common + '\n' + init);
 const html = page('start(window.fetch.bind(window));');
-const plugin = 'var METADATA = ' + JSON.stringify({ id, version }) + ';\n' +
+// Keep the full license with the installed code even on two-file plugin hosts.
+const plugin = '/* SPDX-License-Identifier: GPL-3.0-only\n' + read('LICENSE') + '*/\n' +
+  'var METADATA = ' + JSON.stringify({ id, version }) + ';\n' +
   'var PAGE = ' + JSON.stringify(html) + ';\n' + read('src/plugin.js');
 writeFileSync(out + '/manifest.json', read('src/manifest.json'));
 writeFileSync(out + '/plugin.js', plugin);

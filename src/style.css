@@ -71,6 +71,7 @@ main {--pad:clamp(16px,2.6vw,48px);min-width:0;overflow:auto;display:flex;flex-d
 .legend span:nth-child(2) i {border-color:var(--scale)}
 .legend span:last-child i {border-top:2px dashed var(--original)}
 #chart {position:relative;flex:1}
+.flowNote {margin:8px 8px 2px;color:var(--muted);font-size:13px;line-height:1.4}
 canvas {position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:crosshair}
 #empty {position:absolute;inset:15%;display:grid;place-items:center;text-align:center;color:var(--muted);pointer-events:none}
 #tooltip {position:absolute;top:8px;white-space:pre;pointer-events:none;background:var(--panel);border:1px solid var(--edge);border-radius:10px;box-shadow:0 5px 25px #0002;padding:10px 12px;font:13px/1.6 var(--mono)}
@@ -108,6 +109,7 @@ dialog div {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin
   main {gap:10px;padding-bottom:12px}
   .summary {padding-top:12px}
   .plot {flex-basis:190px}
+  .flowNote {margin-top:4px}
   .legend {padding-block:10px 0}
   .adjust {margin:0 0 9px}
   footer {padding-top:10px}
@@ -131,6 +133,7 @@ dialog div {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin
   .legend i {width:13px}
   .legend small {font-size:10px}
   .plot {padding:0 6px 6px}
+  .flowNote {margin:6px 5px 3px}
   .controlHead {gap:8px}
   #reset {padding:0 6px}
   .adjust {gap:10px;margin:0 0 10px}
