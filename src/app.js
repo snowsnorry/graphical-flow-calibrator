@@ -23,13 +23,15 @@ export function start(send, demo = false) {
   let adjusted = false;
   let records = new Map(), offset = 0, listing = 0, lastDay = '', message = '', tone = '';
   const isHash = id => typeof id === 'string' && /^profile:[0-9a-f]{20}$/.test(id);
-  let followBrew = params.get('view') === 'active-profile', resolvingBrew = false;
-  let filterId = followBrew ? '' : params.get('profileId') || '';
+  let followBrew = params.get('view') === 'active-profile', resolvingProfile = false;
+  let profileId = followBrew ? '' : params.get('profileId') || '';
   let filterName = '';
   const value = () => Number(slider.value) / 1000;
   const defaultValue = () => validMultiplier(view?.value) ? view.value : shot?.base;
   function format(n) { return validMultiplier(n) ? '×' + n.toFixed(3) : '—'; }
-  const title = r => r.workflow?.profile?.title || r.workflow?.name || 'Untitled shot';
+  const usableName = name => typeof name === 'string' && name.trim() ? name : '';
+  const profileName = r => usableName(r?.workflow?.profile?.title);
+  const title = r => profileName(r) || r.workflow?.name || 'Untitled shot';
   function stamp(r) {
     const date = new Date(seconds(r.timestamp) * 1000);
     if (!Number.isFinite(date.getTime())) return ['Unknown date', '—'];
@@ -71,39 +73,44 @@ export function start(send, demo = false) {
     $('list').append(row);
   }
   function showFilter() {
-    const active = !!filterId;
-    $('filter').disabled = !skinVerified || busy || (!active && !isHash(shot?.hash));
+    const active = !!(filterName || profileId);
+    $('filter').disabled = !skinVerified || busy || (!active && !profileName(shot?.record));
     $('filter').setAttribute('aria-pressed', String(active));
     $('filterText').textContent = active ? filterName || 'Selected profile' : 'This profile only';
-    $('filter').title = active ? 'Show all profiles' : 'Show only shots with this profile version';
+    $('filter').title = active ? 'Show all profiles' : 'Show shots with the same profile name';
     $('filter').setAttribute('aria-label', $('filter').title);
     $('historyTitle').textContent = active && mobile.matches ? 'History · ' + $('filterText').textContent : 'Shot history';
   }
-  async function openBrew() {
+  async function openProfile() {
     // Resolve the workflow on tap, not when Streamline caches the tile.
     const ticket = ++listing;
     ++generation;
-    resolvingBrew = true;
+    resolvingProfile = true;
     render();
-    const workflow = await api.workflow().catch(() => null);
-    if (ticket !== listing || closed) return;
-    resolvingBrew = false;
-    if (!isHash(workflow?.profileHash)) {
-      records.clear();
-      $('list').replaceChildren();
-      $('more').hidden = true;
-      $('listStatus').textContent = 'Active profile unavailable.';
-      selected = filterId = filterName = message = tone = '';
-      shot = view = null;
-      empty('Active profile unavailable', 'Load a profile in Decaid and tap refresh.');
-      return;
+    let name = '';
+    if (followBrew) {
+      const workflow = await api.workflow().catch(() => null);
+      name = usableName(workflow?.profile?.title);
+    } else if (isHash(profileId)) {
+      name = usableName(await api.profileTitle(profileId).catch(() => null));
     }
-    if (filterId !== workflow.profileHash) {
+    if (ticket !== listing || closed) return;
+    resolvingProfile = false;
+    if (!name || name !== filterName) {
       selected = message = tone = '';
       shot = view = null;
     }
-    filterId = workflow.profileHash;
-    filterName = workflow.profile?.title || 'Active profile';
+    filterName = name;
+    if (!name) {
+      records.clear();
+      $('list').replaceChildren();
+      $('more').hidden = true;
+      const heading = followBrew ? 'Active profile unavailable' : 'Profile unavailable';
+      $('listStatus').textContent = heading + '.';
+      empty(heading, followBrew ? 'Load a profile in Decaid and tap refresh.' :
+        'Could not load the profile name. Tap refresh or clear the history filter.');
+      return;
+    }
     if (selected) select(selected, true);
     else empty(filterName, 'Loading shots for this profile…');
     historyPage(true);
@@ -120,34 +127,20 @@ export function start(send, demo = false) {
     $('more').hidden = true;
     $('listStatus').textContent = 'Loading history…';
     try {
-      if (filterId && !isHash(filterId)) {
-        $('listStatus').textContent = 'Save this profile first or clear the filter.';
-        empty('Profile unavailable', 'Choose a saved profile or clear the history filter.');
-        return;
+      const page = await api.list(offset, 30, filterName);
+      if (ticket !== listing || closed) return;
+      for (const record of page.items) {
+        if (!filterName || profileName(record) === filterName) append(record);
       }
-      // Decaid can filter by title, but a renamed recipe keeps its hash and
-      // different recipes can share a title. Scan summaries until a match.
-      const before = records.size;
-      let more;
-      do {
-        const page = await api.list(offset, filterId ? 100 : 30);
-        if (ticket !== listing || closed) return;
-        for (const record of page.items) {
-          if (filterId && record?.workflow?.profileHash !== filterId) continue;
-          if (filterId && !filterName) {
-            filterName = title(record);
-            showFilter();
-          }
-          append(record);
-        }
-        offset += page.items.length;
-        more = page.items.length > 0 && offset < page.total;
-      } while (more && records.size === before);
-      $('listStatus').textContent = records.size ? '' : filterId ? 'No shots for this profile version.' : 'No shots in history.';
+      offset += page.items.length;
+      const more = page.items.length > 0 && offset < page.total;
       $('more').hidden = !more;
+      $('listStatus').textContent = records.size ? '' : more ? 'No matches on this page.' :
+        filterName ? 'No shots with this profile name.' : 'No shots in history.';
       if (!selected && records.size) select(records.keys().next().value);
-      if (!records.size && !selected) empty(filterName || 'No saved shots', filterId ?
-        'No shots for this profile version. Clear the history filter to see all shots.' :
+      if (!records.size && !selected) empty(filterName || 'No saved shots', more ?
+        'Load older shots to continue.' : filterName ?
+        'No shots with this profile name. Clear the history filter to see all shots.' :
         'Record a shot with a scale, then refresh.');
     } catch {
       if (ticket !== listing) return;
@@ -170,15 +163,15 @@ export function start(send, demo = false) {
     $('delta').textContent = shot ? percentage(v, defaultValue()) : '';
     slider.style.setProperty('--pct', ((v - 0.35) / 1.65 * 100) + '%');
     slider.setAttribute('aria-valuetext', v.toFixed(3));
-    slider.disabled = !shot || busy || resolvingBrew;
+    slider.disabled = !shot || busy || resolvingProfile;
     range(shot, v, defaultValue(), slider.disabled);
     $('reset').disabled = slider.disabled || v === defaultValue();
     $('minus').disabled = slider.disabled || v <= 0.35;
     $('plus').disabled = slider.disabled || v >= 2;
-    $('apply').disabled = busy || resolvingBrew || !!reason || applied || !validMultiplier(v);
-    $('refresh').disabled = busy || resolvingBrew;
+    $('apply').disabled = busy || resolvingProfile || !!reason || applied || !validMultiplier(v);
+    $('refresh').disabled = busy || resolvingProfile;
     $('close').disabled = busy;
-    $('history').inert = !skinVerified || busy || resolvingBrew;
+    $('history').inert = !skinVerified || busy || resolvingProfile;
     $('status').className = tone || (shot && reason ? 'warn' : '');
     $('status').textContent = message || (shot ? reason || (applied ? 'Manual already matches this value.' :
       'Compare the curves during steady flow.') : '');
@@ -208,7 +201,7 @@ export function start(send, demo = false) {
     try {
       const loaded = await api.shot(id);
       if (ticket !== generation) return;
-      if (filterId && loaded.hash !== filterId) throw Error('This shot does not match the selected profile.');
+      if (filterName && profileName(loaded.record) !== filterName) throw Error('This shot does not match the selected profile.');
       shot = loaded;
       adjusted = false;
       const keepDraft = previous?.base === shot.base && previous?.hash === shot.hash;
@@ -230,7 +223,7 @@ export function start(send, demo = false) {
     }
   }
   function adjust(n) {
-    if (!shot || busy || resolvingBrew) return;
+    if (!shot || busy || resolvingProfile) return;
     adjusted = true;
     slider.value = n;
     if (view) message = tone = '';
@@ -243,19 +236,18 @@ export function start(send, demo = false) {
   mobile.onchange = () => { $('picker').tabIndex = mobile.matches ? 0 : -1; showFilter(); };
   $('filter').onclick = () => {
     if (busy) return;
-    if (filterId) {
+    if (filterName || profileId) {
       followBrew = false;
-      filterId = filterName = '';
-    } else if (isHash(shot?.hash)) {
-      filterId = shot.hash;
-      filterName = title(shot.record);
+      profileId = filterName = '';
+    } else {
+      filterName = profileName(shot?.record);
     }
     showFilter();
     historyPage(true);
   };
   $('more').onclick = () => historyPage();
   function refresh() {
-    if (followBrew) return openBrew();
+    if (followBrew || profileId) return openProfile();
     if (selected) select(selected, true);
     historyPage(true);
   }
@@ -336,14 +328,8 @@ export function start(send, demo = false) {
     }
     $('refresh').onclick = refresh;
     render();
-    if (followBrew) return openBrew();
-    if (filterId && isHash(filterId)) {
-      const id = filterId;
-      api.profileTitle(id).then(name => {
-        if (id === filterId && name) { filterName = name; showFilter(); }
-      }).catch(() => { /* The first matching shot supplies the title. */ });
-    }
-    if (!filterId && params.get('shotId')) select(params.get('shotId'));
+    if (followBrew || profileId) return openProfile();
+    if (params.get('shotId')) select(params.get('shotId'));
     historyPage(true);
   }
   return load();

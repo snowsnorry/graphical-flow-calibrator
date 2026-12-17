@@ -113,6 +113,30 @@ test('history paginates and handles missing scale or historical calibration', as
   assert.match(blockedReason(await api.shot('demo-2'),view),/same profile/);
 });
 
+test('history filters by exact name before paging and keeps other versions preview-only', async () => {
+  const { api, view, writes } = await setup();
+  const page = await api.list(5, 2, 'Adaptive v2');
+  assert.deepEqual(page.items.map(r => r.id), ['demo-7', 'demo-8']);
+  assert.equal(page.total, 24);
+  assert.equal((await api.list(0, 30, 'adaptive v2')).total, 0);
+  for (const { id } of page.items) {
+    const shot = await api.shot(id);
+    assert.match(blockedReason(shot, view), /Preview only/);
+    await assert.rejects(api.apply(shot, 0.81, view, active), /profile changed/);
+  }
+  assert.deepEqual(writes(), []);
+});
+
+test('history sends profile names with special characters as one query parameter', async () => {
+  const name = ' D-Flow / Кофе + 2 & 3? #1 ';
+  const api = client(async url => {
+    const query = new URL(url, 'http://demo.invalid').searchParams;
+    assert.deepEqual(Object.fromEntries(query), {limit:'30', offset:'0', order:'desc', profileTitle:name});
+    return { status: 200, json: async () => ({items:[], total:0}) };
+  });
+  await api.list(0, 30, name);
+});
+
 test('matching Manual change issues exactly one POST and verifies the new state', async () => {
   const { api, shot, view, writes } = await setup();
   assert.deepEqual(writes(),[]);

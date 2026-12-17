@@ -16,6 +16,9 @@ export function simulation() {
       annotations: { actualDoseWeight: 18, actualYield: 36 + (id * 3 % 9) / 10 }
     };
   });
+  // Two earlier Adaptive v2 shots with a different or unknown recipe version.
+  records[7].workflow.profileHash = 'profile:00000000000000000003';
+  delete records[8].workflow.profileHash;
   const model = {
     value: 0.835, context: 'demo:1', canSetMode: true, profileHash: hash,
     profile: { key: 'demo', title: names[0], hash, mode: 'auto' },
@@ -48,9 +51,16 @@ export function simulation() {
     const { pathname, searchParams } = new URL(url, 'http://demo.invalid');
     const json = (data, status = 200) => ({ status, json: async () => structuredClone(data) });
     if (pathname.endsWith('/workflow')) return json(records[0].workflow);
+    if (pathname.startsWith('/api/v1/profiles/')) {
+      const id = decodeURIComponent(pathname.split('/').pop());
+      const record = records.find(r => r.workflow.profileHash === id);
+      return record ? json({ id, profile: record.workflow.profile }) : json({}, 404);
+    }
     if (pathname.endsWith('/shots')) {
       const offset = Number(searchParams.get('offset'));
-      return json({ items: records.slice(offset, offset + Number(searchParams.get('limit'))), total: records.length });
+      const title = searchParams.get('profileTitle');
+      const matches = title === null ? records : records.filter(r => r.workflow.profile.title === title);
+      return json({ items: matches.slice(offset, offset + Number(searchParams.get('limit'))), total: matches.length });
     }
     const match = pathname.match(/\/shots\/demo-(\d+)$/);
     if (match && records[+match[1]]) return json({ ...records[+match[1]], measurements: measurements(+match[1]) });

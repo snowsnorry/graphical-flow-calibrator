@@ -30,8 +30,10 @@ export function client(send) {
       const record = await get(root + '/profiles/' + encodeURIComponent(id));
       return record.id === id ? record.profile?.title : null;
     },
-    async list(offset, limit = 30) {
-      const page = await get(root + '/shots?limit=' + limit + '&offset=' + offset + '&order=desc');
+    async list(offset, limit = 30, profileTitle = '') {
+      const query = new URLSearchParams({ limit, offset, order: 'desc' });
+      if (profileTitle) query.set('profileTitle', profileTitle);
+      const page = await get(root + '/shots?' + query);
       if (!Array.isArray(page.items)) throw Error('Invalid history');
       return page;
     },

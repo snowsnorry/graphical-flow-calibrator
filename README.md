@@ -1,6 +1,6 @@
 # Graphical Flow Calibrator
 
-A Decaid plugin for visually comparing DE1 water flow with weight flow from a recorded shot. Version 0.1.5 highlights a steady interval and suggests a starting multiplier. It uses Auto Flow Calibration 2.1.1 to set Manual for the active profile.
+A Decaid plugin for visually comparing DE1 water flow with weight flow from a recorded shot. Version 0.1.6 highlights a steady interval and suggests a starting multiplier. It uses Auto Flow Calibration 2.1.1 to set Manual for the active profile.
 
 ![A simulated shot with a 17–23 second interval, a suggested multiplier of 0.722 and a manual selection of 0.717](docs/preview.png)
 
@@ -22,10 +22,12 @@ For manual installation, download the plugin ZIP from the [latest release](https
 
 - **From Brew** — tap **📈 Flow** below the temperature to open shots for the active profile. Refresh checks the current profile again. If Decaid cannot identify the profile, load one and refresh.
 - **From a shot** — use the arrows below the main Streamline chart to browse shots. Hold the date or profile name between the arrows and choose **Open · Graphical Flow**.
-- **From a profile** — long-press a saved profile in the profile selector and choose **Open · Graphical Flow**. Only shots with that exact recipe hash appear. Opening the history does not change the active profile. Older records without a hash are excluded from this filter.
-- **Inside the plugin** — tap **This profile only** above the list to filter by the displayed shot. Tap the highlighted profile name to clear the filter. On narrow screens, expand **Shot history** first.
+- **From a profile** — long-press a saved profile in the profile selector and choose **Open · Graphical Flow**. Opening the history does not change the active profile.
+- **Inside the plugin** — tap **This profile only** above the list to filter by the displayed shot’s profile name. Tap the highlighted profile name to clear the filter. On narrow screens, expand **Shot history** first.
 - **Fullscreen** — the plugin opens over Streamline to preserve its fullscreen state. On a standalone page, the top-right expand button toggles browser fullscreen where supported. When Streamline or the browser restricts fullscreen, the button hides or restores the history sidebar instead.
 - **Close** — tap **×** at the top right to return to Streamline. A standalone page uses the skin server port reported by Decaid.
+
+Decaid filters history by exact profile name and returns up to 30 shots at a time. Tap **Load older shots** for the next page. The list includes other recipe versions and shots without a profile hash. After a rename, earlier shots remain under the old name. **Apply to Manual** still requires a matching recipe version and machine.
 
 The long-press actions require Streamline's [plugin menu support](https://github.com/decentespresso/streamline-js/blob/main/docs/plugin-surfaces.md#L339-L364). You can also open `/api/v1/plugins/graphical-flow-calibrator.reaplugin/ui` on your Decaid server.
 

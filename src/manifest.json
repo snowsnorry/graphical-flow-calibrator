@@ -3,7 +3,7 @@
   "name": "Graphical Flow Calibrator",
   "author": "Oleg Philippov",
   "description": "Compare recorded DE1 flow with scale flow and set a Manual multiplier through Auto Flow Calibration.",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "apiVersion": 1,
   "permissions": ["api"],
   "settings": {},

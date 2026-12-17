@@ -128,8 +128,9 @@ const vm = require('node:vm');
       await touch.close();
     }
     await page.setViewportSize({width:1024,height:600});
-    let writes = 0, skipFirstPage = false, autoCalOffline = false;
-    let workflow = {profileHash:'profile:00000000000000000001', profile:{title:'Blooming espresso'}};
+    const historyQueries = [];
+    let writes = 0, ignoreFilter = false, autoCalOffline = false;
+    let workflow = {profile:{title:'Blooming espresso'}};
     const uiUrl = 'http://127.0.0.1:8080/api/v1/plugins/graphical-flow-calibrator.reaplugin/ui';
     let overlayUrl = uiUrl, skinResponse = status, holdStatus, reads = 0;
     const skin = 'http://127.0.0.1:32001';
@@ -151,13 +152,12 @@ const vm = require('node:vm');
       if(url.pathname==='/api/v1/workflow') return route.fulfill({json:workflow});
       if(autoCalOffline && url.pathname.endsWith('/view')) return route.fulfill({json:null});
       if(url.pathname==='/brew') return route.fulfill({contentType:'text/html',body:'Streamline'});
-      if(skipFirstPage && url.pathname==='/api/v1/shots') {
-        const data = await (await sim('/api/v1/shots?offset=0&limit=30',{})).json();
-        const first = url.searchParams.get('offset')==='0';
-        const wrongVersion = structuredClone(data.items[2]);
-        wrongVersion.id = 'other-version';
-        wrongVersion.workflow.profileHash = 'profile:00000000000000000003';
-        return route.fulfill({json:{items:first?[wrongVersion]:[data.items[2]],total:2}});
+      if(url.pathname==='/api/v1/shots') {
+        historyQueries.push(Object.fromEntries(url.searchParams));
+        if(ignoreFilter && url.searchParams.get('offset')==='0') {
+          const first = await (await sim('/api/v1/shots?offset=0&limit=1',{})).json();
+          return route.fulfill({json:first});
+        }
       }
       if(req.method()==='POST') {
         assert.equal(url.pathname,'/api/v1/plugins/auto-flow-cal.reaplugin/mode');
@@ -234,16 +234,45 @@ const vm = require('node:vm');
       await page.locator('#fullscreen').click();
       await page.waitForFunction(()=>!document.fullscreenElement);
     }
-    skipFirstPage = true;
-    await page.goto(uiUrl+'?profileId=profile%3A00000000000000000001&returnTo='+encodeURIComponent(skin+'/brew'));
+    const profileUrl = uiUrl+'?profileId=profile%3A00000000000000000001&returnTo='+encodeURIComponent(skin+'/brew');
+    historyQueries.length = 0;
+    ignoreFilter = true;
+    await page.goto(profileUrl);
+    await page.getByText('No matches on this page.').waitFor();
+    assert.deepEqual(historyQueries,[{limit:'30',offset:'0',order:'desc',profileTitle:'Blooming espresso'}]);
+    ignoreFilter = false;
+    await page.locator('#more').click();
     await page.locator('.row').first().waitFor();
-    assert.equal(await page.locator('.row').count(),1);
-    skipFirstPage = false;
+    assert.equal(historyQueries[1].offset,'1');
+    assert.equal(historyQueries[1].profileTitle,'Blooming espresso');
+    await page.goto(profileUrl);
+    await page.locator('.row').first().waitFor();
+    assert.equal(await page.locator('.row').count(),5);
+    assert.ok(await page.locator('#more').isHidden());
     assert.ok((await page.locator('.row strong').allTextContents()).every(title=>title==='Blooming espresso'));
     await page.locator('#status.warn').waitFor();
     await snap('profile');
     await page.locator('#close').click();
     await page.waitForURL(skin+'/brew');
+    historyQueries.length = 0;
+    await page.goto(uiUrl+'?profileId=profile%3Affffffffffffffffffff');
+    await page.getByText(/Could not load the profile name/).waitFor();
+    assert.equal(historyQueries.length,0);
+    await page.locator('#filter').click();
+    await page.locator('.row').first().waitFor();
+    assert.equal(historyQueries[0].profileTitle,undefined);
+    await page.goto(uiUrl+'?shotId=demo-8');
+    await page.getByText(/must provide a profile hash/).waitFor();
+    await page.locator('#filter').click();
+    await page.locator('.row[aria-current=true]').waitFor();
+    assert.equal(historyQueries.at(-1).profileTitle,'Adaptive v2');
+    assert.ok(await page.locator('#apply').isDisabled());
+    await page.locator('.row[aria-current=true]').evaluate(row=>row.previousElementSibling.click());
+    await page.getByText(/Load the same profile version/).waitFor();
+    await page.locator('#slider').fill('900');
+    assert.equal(await text('title'),'Adaptive v2');
+    assert.ok(await page.locator('#apply').isDisabled());
+    assert.equal(writes,1);
     const menu = JSON.parse(plugin.__httpRequestHandler({endpoint:'skin'}).body);
     const brew = menu.surfaces.find(s=>s.tile==='temperature' && s.kind==='tile-hint');
     assert.equal(brew.text,'📈 Flow');
