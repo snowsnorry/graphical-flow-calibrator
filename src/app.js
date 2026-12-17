@@ -1,4 +1,5 @@
-import { blockedReason, seconds, validMultiplier, verified } from './calibration.js';
+import { blockedReason, identityWarning, seconds, validMultiplier, verified } from './calibration.js';
+import { recordedControls } from './recorded.js';
 import { client } from './api.js';
 import { chart } from './chart.js';
 import { rangeControls, percentage } from './range.js';
@@ -15,12 +16,13 @@ export function start(send, demo = false) {
   $('demo').hidden = !demo;
   if (demo) $('warning').textContent = 'This demo simulates AutoCal locally. It cannot change a machine.';
   const plot = chart($('canvas'), $('tooltip'));
-  const range = rangeControls($, adjust, format);
+  const range = rangeControls($, n => adjust(n, true), format);
+  const loadOriginal = recordedControls($, demo, originalChanged);
   const mobile = matchMedia('(max-width:760px)');
   const slider = $('slider');
   const dialog = $('confirmDialog');
   let shot = null, view = null, selected = '', generation = 0, busy = false, closed = false;
-  let adjusted = false;
+  let adjusted = false, previewed = false;
   let records = new Map(), offset = 0, listing = 0, lastDay = '', message = '', tone = '';
   const isHash = id => typeof id === 'string' && /^profile:[0-9a-f]{20}$/.test(id);
   let followBrew = params.get('view') === 'active-profile', resolvingProfile = false;
@@ -154,28 +156,44 @@ export function start(send, demo = false) {
     const v = value();
     const reason = blockedReason(shot, view);
     const applied = !reason && verified(shot, v, view);
-    const ready = view?.canSetMode && validMultiplier(view.value) && !view.outsideUpdater;
+    const ready = !reason;
+    const mismatch = ready ? identityWarning(shot, view) : '';
     $('connection').classList.toggle('online', !!ready);
     $('connectionText').textContent = ready ? 'AutoCal · ' + (view.profile?.mode === 'manual' ? 'Manual' : 'Auto') : 'AutoCal';
     $('current').textContent = format(view?.value);
     $('recorded').textContent = format(shot?.base);
+    const editable = shot && shot.baseSource !== 'recorded';
+    $('recordedWarning').toggleAttribute('hidden', !editable);
+    $('recordedControl').disabled = !editable || busy || resolvingProfile;
+    $('recordedControl').title = editable ? 'Edit original multiplier' : '';
+    $('recordedControl').setAttribute('aria-label', 'Recorded ' + format(shot?.base) + (editable ?
+      (shot.baseSource === 'manual' ? ', entered manually' : ', default') + '. Edit original multiplier' : ''));
     $('multiplier').textContent = shot ? format(v) : '—';
     $('delta').textContent = shot ? percentage(v, defaultValue()) : '';
     slider.style.setProperty('--pct', ((v - 0.35) / 1.65 * 100) + '%');
     slider.setAttribute('aria-valuetext', v.toFixed(3));
     slider.disabled = !shot || busy || resolvingProfile;
-    range(shot, v, defaultValue(), slider.disabled);
+    range.render(shot, v, defaultValue(), slider.disabled);
     $('reset').disabled = slider.disabled || v === defaultValue();
     $('minus').disabled = slider.disabled || v <= 0.35;
     $('plus').disabled = slider.disabled || v >= 2;
-    $('apply').disabled = busy || resolvingProfile || !!reason || applied || !validMultiplier(v);
+    $('apply').disabled = busy || resolvingProfile || !!reason || !validMultiplier(v);
     $('refresh').disabled = busy || resolvingProfile;
     $('close').disabled = busy;
     $('history').inert = !skinVerified || busy || resolvingProfile;
-    $('status').className = tone || (shot && reason ? 'warn' : '');
-    $('status').textContent = message || (shot ? reason || (applied ? 'Manual already matches this value.' :
+    $('status').className = tone || (shot && (reason || mismatch) ? 'warn' : '');
+    $('status').textContent = message || (shot ? reason || mismatch || (applied ? 'Manual already matches this value.' :
       'Compare the curves during steady flow.') : '');
     plot(shot, v);
+  }
+
+  function originalChanged(persisted) {
+    const preview = range.rebase(previewed);
+    slider.value = Math.round(1000 * (preview ?? defaultValue()));
+    adjusted = previewed = preview !== undefined;
+    message = persisted ? '' : 'Browser storage unavailable. This change lasts only until the page closes.';
+    tone = persisted ? '' : 'warn';
+    render();
   }
 
   function empty(heading, detail) {
@@ -203,7 +221,8 @@ export function start(send, demo = false) {
       if (ticket !== generation) return;
       if (filterName && profileName(loaded.record) !== filterName) throw Error('This shot does not match the selected profile.');
       shot = loaded;
-      adjusted = false;
+      loadOriginal(shot);
+      adjusted = previewed = false;
       const keepDraft = previous?.base === shot.base && previous?.hash === shot.hash;
       slider.value = Math.round(1000 * (keepDraft ? draft : shot.base));
       $('empty').hidden = true;
@@ -222,9 +241,10 @@ export function start(send, demo = false) {
       if (ticket === generation) empty('Shot unavailable', error.message);
     }
   }
-  function adjust(n) {
+  function adjust(n, isPreview = false) {
     if (!shot || busy || resolvingProfile) return;
     adjusted = true;
+    previewed = isPreview;
     slider.value = n;
     if (view) message = tone = '';
     render();
@@ -258,10 +278,19 @@ export function start(send, demo = false) {
 
   let review;
   $('apply').onclick = () => {
-    if (busy || blockedReason(shot, view)) return;
+    if (busy || closed || resolvingProfile || blockedReason(shot, view)) return;
     review = { shot, view, value: value() };
-    $('review').textContent = [view.profile.title, view.target.model, 'Serial ' + view.target.serial].join(' · ');
+    $('review').textContent = ['Active profile · ' + view.profile.title, view.target.model, 'Serial ' + view.target.serial].join(' · ');
     $('change').textContent = format(view.value) + ' → ' + format(value());
+    const mismatch = identityWarning(shot, view);
+    const assumed = shot.baseSource === 'default';
+    const manual = shot.baseSource === 'manual';
+    $('reviewWarning').hidden = !assumed && !manual && !mismatch;
+    $('baseWarning').textContent = assumed ? 'Using the default multiplier ×1.000' :
+      manual ? 'Using a manually entered multiplier ' + format(shot.base) : '';
+    $('baseHint').textContent = assumed ? 'The original is unknown. To change it, cancel and tap ⚠ next to Recorded.' :
+      manual ? 'This value cannot be verified from the shot.' : '';
+    $('identityWarning').textContent = mismatch ? mismatch + ' Applying to the active profile above.' : '';
     dialog.showModal();
   };
   $('cancel').onclick = () => dialog.close();

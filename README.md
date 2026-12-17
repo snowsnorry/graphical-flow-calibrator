@@ -1,6 +1,6 @@
 # Graphical Flow Calibrator
 
-A Decaid plugin for visually comparing DE1 water flow with weight flow from a recorded shot. Version 0.1.6 highlights a steady interval and suggests a starting multiplier. It uses Auto Flow Calibration 2.1.1 to set Manual for the active profile.
+A Decaid plugin for visually comparing DE1 water flow with weight flow from a recorded shot. Version 0.1.7 lets you supply a missing original multiplier for each shot. It uses Auto Flow Calibration 2.1.1 to set Manual for the active profile.
 
 ![A simulated shot with a 17–23 second interval, a suggested multiplier of 0.722 and a manual selection of 0.717](docs/preview.png)
 
@@ -27,7 +27,7 @@ For manual installation, download the plugin ZIP from the [latest release](https
 - **Fullscreen** — the plugin opens over Streamline to preserve its fullscreen state. On a standalone page, the top-right expand button toggles browser fullscreen where supported. When Streamline or the browser restricts fullscreen, the button hides or restores the history sidebar instead.
 - **Close** — tap **×** at the top right to return to Streamline. A standalone page uses the skin server port reported by Decaid.
 
-Decaid filters history by exact profile name and returns up to 30 shots at a time. Tap **Load older shots** for the next page. The list includes other recipe versions and shots without a profile hash. After a rename, earlier shots remain under the old name. **Apply to Manual** still requires a matching recipe version and machine.
+Decaid filters history by exact profile name and returns up to 30 shots at a time. Tap **Load older shots** for the next page. The list includes other recipe versions and shots without a profile hash. After a rename, earlier shots remain under the old name. **Apply to Manual** targets the active profile and connected machine shown in the confirmation dialog.
 
 The long-press actions require Streamline's [plugin menu support](https://github.com/decentespresso/streamline-js/blob/main/docs/plugin-surfaces.md#L339-L364). You can also open `/api/v1/plugins/graphical-flow-calibrator.reaplugin/ui` on your Decaid server.
 
@@ -40,6 +40,12 @@ The long-press actions require Streamline's [plugin menu support](https://github
 - Compare a stable part of the pour after the first drops. The machine estimates volume flow (ml/s) and the scale measures mass flow (g/s). Water density, dissolved coffee and water retained in the puck can keep the curves from matching exactly. Scale latency can also shift the readings in time. The display uses the recorded timestamps without shifting or fitting the data. A preview cannot predict the next extraction.
 - With the DE1 idle, tap **Apply to Manual** and review the active profile, machine serial and value. Confirm to switch that profile to Manual. This changes machine calibration and can affect flow-controlled extraction. Keep the machine idle, stay on the same profile and wait for verification. Return to Auto using AutoCal itself.
 
+### Shots without a recorded multiplier
+
+Older imports may omit the multiplier used at brew time. When it is missing or unsupported, **Recorded** shows **×1.000** with a warning icon. This default is an assumption. Tap the icon or the value to enter the original multiplier (0.350–2.000, up to three decimals, point or comma). **Save** stores your entry for that shot in this browser. **Use default** removes it. Neither action changes Decaid history or the machine. The warning stays visible so you can edit the value again.
+
+The chart and **Suggested** use the displayed **Recorded** value. Editing it keeps the selected interval and updates an active preview. The confirmation dialog identifies the default or manually entered value, even if you entered 1.000 yourself. If browser storage is unavailable, the change lasts only while the page is open.
+
 ### How the suggestion works
 
 The browser checks the last extraction stage first, then earlier stages if needed. Within one stage it looks for the longest steady interval, preferring the later of equally long matches. It averages each sensor's flow over one-second windows every 0.5 s using the original timestamps. Each window must start at 5 g or more with rising weight, both flows averaging at least 0.3 in their respective units, no measurement gap over 0.5 s, and pressure varying by at most 0.5 bar.
@@ -50,11 +56,11 @@ An explanation replaces the suggestion if readings are missing or appear frozen,
 
 ## Compatibility and recovery
 
-Preview needs usable recorded machine flow, weight flow and a valid historical multiplier. To apply, the shot must have a captured machine identity and the same machine model, serial and exact profile hash as AutoCal. Older or imported shots without this evidence remain preview-only when the curves are available. A profile title alone cannot establish identity.
+Preview needs usable recorded machine flow and weight flow. Applying requires a ready AutoCal with a valid active profile and connected machine. If the original machine or profile version differs or cannot be verified, the confirmation dialog warns you. Check the active profile, machine model, serial and proposed change before confirming. The plugin checks this target again immediately before sending the request and when verifying the result.
 
 The graphical plugin only serves UI and menu data. The browser reads Decaid shot history and AutoCal's view, rechecks the reviewed context and sends a single confirmed Manual request to AutoCal's mode endpoint. It never writes to the machine or edits shot history directly. AutoCal's own checks still apply.
 
-- **Preview only** — load the matching profile, verify the connected DE1 and tap refresh. Check AutoCal if its controls are unavailable.
+- **Preview only** — verify the active profile and connected DE1, then tap refresh. Check AutoCal if its controls are unavailable.
 - **Cannot verify Streamline** — the overlay checks the active skin port before loading shots. Check the Decaid connection and tap refresh to retry, or close the overlay and reopen it from Streamline.
 - **Pending or unconfirmed** — check AutoCal's panel and the actual multiplier before brewing or attempting another change. A timeout does not cancel a queued command. No write is automatically retried.
 - **Verified** — AutoCal returned Manual for the correct profile and machine with both the saved and live values matching the selection.
@@ -63,7 +69,7 @@ Tested on a physical DE1. The current integration targets [AutoCal's own UI cont
 
 ## Try it offline
 
-After building, open `dist/demo.html` in a browser. The demo uses synthetic shots and a simulated AutoCal. It needs no server, cannot reach your machine and forgets changes when reloaded. On the first shot, select 17–23 s and tap **Preview** to try the suggested 0.722. This number is specific to the demo.
+After building, open `dist/demo.html` in a browser. The demo uses synthetic shots and a simulated AutoCal. It needs no server, cannot reach your machine and resets simulated AutoCal on reload. On the first shot, select 17–23 s and tap **Preview** to try the suggested 0.722. This number is specific to the demo. Select the fifth shot to try editing a missing multiplier and reviewing the warnings.
 
 ## Build and test
 

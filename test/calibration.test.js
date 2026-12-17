@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { simulation } from '../scripts/demo.js';
 import { client } from '../src/api.js';
 import { isLiveSkin, skinUrl } from '../src/window.js';
-import { preview, readShot, blockedReason, validMultiplier } from '../src/calibration.js';
+import { preview, readShot, blockedReason, identityWarning, validMultiplier } from '../src/calibration.js';
 
 const active = () => true;
 test('return links stay on the API host or the current skin port', () => {
@@ -109,22 +109,66 @@ test('history paginates and handles missing scale or historical calibration', as
   const { api, view } = await setup();
   assert.equal((await api.list(30)).items.length,4);
   await assert.rejects(api.shot('demo-3'),/weight flow/);
-  await assert.rejects(api.shot('demo-4'),/calibration/);
-  assert.match(blockedReason(await api.shot('demo-2'),view),/same profile/);
+  assert.equal((await api.shot('demo-4')).base, 1);
+  assert.match(identityWarning(await api.shot('demo-2'),view),/different profile/);
 });
 
-test('history filters by exact name before paging and keeps other versions preview-only', async () => {
-  const { api, view, writes } = await setup();
+test('missing or unsupported Recorded defaults to 1 without modifying the source record', async () => {
+  const { shot, view, writes } = await setup();
+  assert.equal(shot.baseSource, 'recorded');
+  for (const machine of [undefined, ...[null, 0, '0.85', 0.8501, 3].map(flowCalibration =>
+    ({ ...shot.machine, flowCalibration }))]) {
+    const record = { ...shot.record, workflow: { ...shot.record.workflow, machine } };
+    const imported = readShot(record, record.id);
+    assert.equal(imported.base, 1);
+    assert.equal(imported.baseSource, 'default');
+    assert.deepEqual(preview([[0, 2]], imported.base, 0.9), [[0, 1.8]]);
+    assert.equal(blockedReason(imported, view), '');
+    imported.base = 0.85;
+    assert.equal(record.workflow.machine?.flowCalibration, machine?.flowCalibration);
+  }
+  assert.deepEqual(writes(), []);
+});
+
+test('history filters by name and warns when recipe versions differ or cannot be verified', async () => {
+  const { api, view } = await setup();
   const page = await api.list(5, 2, 'Adaptive v2');
   assert.deepEqual(page.items.map(r => r.id), ['demo-7', 'demo-8']);
   assert.equal(page.total, 24);
   assert.equal((await api.list(0, 30, 'adaptive v2')).total, 0);
-  for (const { id } of page.items) {
-    const shot = await api.shot(id);
-    assert.match(blockedReason(shot, view), /Preview only/);
-    await assert.rejects(api.apply(shot, 0.81, view, active), /profile changed/);
+  assert.match(identityWarning(await api.shot('demo-7'), view), /different profile/);
+  assert.match(identityWarning(await api.shot('demo-8'), view), /profile version is unverified/);
+  const other = await api.shot('demo-1');
+  other.machine.serialNumber = 'other';
+  assert.match(identityWarning(other, view), /different machine/);
+});
+
+test('an imported shot can apply to the reviewed active target with no historical identity', async () => {
+  const { api, view, writes } = await setup();
+  const imported = await api.shot('demo-4');
+  assert.match(identityWarning(imported, view), /machine and profile version are unverified/);
+  assert.equal(blockedReason(imported, view), '');
+  const after = await api.apply(imported, 0.811, view, active);
+  assert.equal(after.value, 0.811);
+  assert.equal(writes().length, 1);
+  assert.equal(JSON.parse(writes()[0].opts.body).profileKey, view.profile.key);
+});
+
+test('readback must still point to the reviewed active machine and profile', async () => {
+  for (const change of [v => v.target.serial = 'other', v => v.profile.key = 'other',
+    v => v.profile.hash = v.profileHash = 'profile:00000000000000000009']) {
+    const transport = simulation();
+    let posted = false;
+    const api = client(async (url, opts) => {
+      if (opts.method === 'POST') posted = true;
+      const response = await transport(url, opts);
+      if (!posted || !url.endsWith('/view')) return response;
+      const data = await response.json();
+      change(data);
+      return { status: 200, json: async () => data };
+    });
+    await assert.rejects(api.apply(await api.shot('demo-4'), 0.811, await api.view(), active), /Could not verify/);
   }
-  assert.deepEqual(writes(), []);
 });
 
 test('history sends profile names with special characters as one query parameter', async () => {
@@ -152,14 +196,18 @@ test('unverified or changed identities, closed windows and out-of-range values b
   const {api,shot,view,writes} = await setup();
   for (const patch of [
     {context:'stale'}, {value:1}, {profileHash:null}, {target:{...view.target,serial:'other'}},
-    {profile:{...view.profile,key:'new'}}, {canSetMode:false}, {outsideUpdater:true}
+    {profile:{...view.profile,key:'new'}}, {canSetMode:false}, {outsideUpdater:true},
+    {profile:{...view.profile,title:'Another'}}, {target:{...view.target,model:'other'}},
+    {target:null}, {target:{...view.target,serial:'0'}}, {calibrationWritesAllowed:false},
+    {profileHash:'profile:00000000000000000009',profile:{...view.profile,hash:'profile:00000000000000000009'}}
   ]) {
     await assert.rejects(api.apply(shot,0.81,{...view,...patch},active));
   }
   await assert.rejects(api.apply(shot,0.81,view,()=>false));
   await assert.rejects(api.apply(shot,0.8115,view,active));
-  delete shot.machine.provenanceStatus;
-  await assert.rejects(api.apply(shot,0.81,view,active));
+  const imported = await api.shot('demo-4');
+  await assert.rejects(api.apply(imported,0.81,{...view,target:{...view.target,serial:'other'}},active));
+  await assert.rejects(api.apply(imported,0.81,{...view,context:'stale'},active));
   assert.deepEqual(writes(),[]);
 });
 

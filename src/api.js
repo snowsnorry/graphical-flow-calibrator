@@ -62,7 +62,7 @@ export function client(send) {
         throw Error('Saved in Manual. Application pending. Check AutoCal before starting a shot.');
       }
       const after = await view();
-      if (!verified(shot, value, after)) {
+      if (!verified(shot, value, after, reviewed)) {
         throw Error('Saved in Manual. Could not verify the machine value. Check AutoCal before brewing.');
       }
       return after;

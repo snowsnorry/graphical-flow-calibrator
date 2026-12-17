@@ -11,11 +11,14 @@ export function simulation() {
       workflow: {
         profile: { title }, profileHash: title === names[0] ? hash :
           title === names[2] ? 'profile:00000000000000000001' : 'profile:00000000000000000002',
-        machine: { ...machine, flowCalibration: id === 4 ? null : [0.85, 0.839, 0.92, 0.82][id % 4] }
+        machine: { ...machine, flowCalibration: [0.85, 0.839, 0.92, 0.82][id % 4] }
       },
       annotations: { actualDoseWeight: 18, actualYield: 36 + (id * 3 % 9) / 10 }
     };
   });
+  // The fifth shot models an import with neither a machine snapshot nor a recipe hash.
+  delete records[4].workflow.machine;
+  delete records[4].workflow.profileHash;
   // Two earlier Adaptive v2 shots with a different or unknown recipe version.
   records[7].workflow.profileHash = 'profile:00000000000000000003';
   delete records[8].workflow.profileHash;

@@ -129,7 +129,7 @@ export function rangeControls($, previewValue, format) {
   $('preview').onclick = () => {
     if (!locked && result?.value) previewValue(Math.round(result.value * 1000));
   };
-  return (data, value, baseline, disabled) => {
+  function render(data, value, baseline, disabled) {
     current = baseline;
     selected = value;
     locked = disabled;
@@ -148,5 +148,12 @@ export function rangeControls($, previewValue, format) {
       model = analyzeShot(shot);
       chooseRange(model.auto);
     } else display();
-  };
+  }
+  function rebase(previewed) {
+    // Keep the user's time window. Recalculate an active preview at the new base.
+    const previewing = previewed && result.value === selected;
+    chooseRange(range);
+    return previewing ? result.value : undefined;
+  }
+  return { render, rebase };
 }

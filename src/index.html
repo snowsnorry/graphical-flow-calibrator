@@ -49,7 +49,13 @@
           <h2 id="title">Loading shot…</h2>
           <p id="meta"></p>
         </div>
-        <div class="stat">Recorded<b id="recorded">—</b></div>
+        <button id="recordedControl" class="stat" disabled>
+          Recorded
+          <span>
+            <svg id="recordedWarning" hidden aria-hidden="true" viewBox="0 0 24 24"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v4m0 4h.01"/></svg>
+            <b id="recorded">—</b>
+          </span>
+        </button>
         <div class="stat">Current<b id="current">—</b></div>
       </section>
       <section class="plot">
@@ -126,12 +132,39 @@
       </section>
     </main>
   </div>
-  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+  <dialog id="originalDialog" aria-labelledby="originalTitle" aria-describedby="originalNote">
+    <h2 id="originalTitle">Original multiplier unknown</h2>
+    <p id="originalNote">Older imports may omit the multiplier used for the shot. The default is 1.000. If you know the original value, enter it here.</p>
+    <form id="originalForm">
+      <label for="original">Original multiplier</label>
+      <div class="stepper">
+        <button id="decreaseOriginal" type="button" aria-label="Decrease original by 0.001">−</button>
+        <input id="original" inputmode="decimal" autocomplete="off" aria-describedby="originalHint originalError" autofocus>
+        <button id="increaseOriginal" type="button" aria-label="Increase original by 0.001">+</button>
+      </div>
+      <small id="originalHint">0.350–2.000 · Saved for this shot in this browser.</small>
+      <small id="originalError" role="status"></small>
+      <div class="actions">
+        <button type="button" id="useDefault">Use default</button>
+        <button type="button" id="cancelOriginal">Cancel</button>
+        <button type="submit" class="primary" id="saveOriginal">Save</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="review change reviewWarning warning">
     <h2 id="confirmTitle">Apply to Manual?</h2>
     <p id="review"></p>
     <strong id="change"></strong>
+    <section id="reviewWarning" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v4m0 4h.01"/></svg>
+      <div>
+        <b id="baseWarning"></b>
+        <p id="baseHint"></p>
+        <p id="identityWarning"></p>
+      </div>
+    </section>
     <p id="warning">This changes the DE1 flow estimate and can affect extraction. Keep the machine idle until AutoCal finishes.</p>
-    <div><button id="cancel" autofocus>Cancel</button><button class="primary" id="confirm">Apply to Manual</button></div>
+    <div class="actions"><button id="cancel" autofocus>Cancel</button><button class="primary" id="confirm">Apply to Manual</button></div>
   </dialog>
   <script type="module">/* scripts */</script>
 </body>

@@ -30,8 +30,9 @@ export function readShot(record, requestedId) {
   if (!record || String(record.id) !== requestedId) throw Error('The requested shot was not returned.');
   const workflow = record.workflow || {};
   const machine = workflow.machine;
-  const base = machine?.flowCalibration;
-  if (!validMultiplier(base)) throw Error('This shot has no supported flow calibration. Choose another shot.');
+  const recorded = validMultiplier(machine?.flowCalibration);
+  const base = recorded ? machine.flowCalibration : 1;
+  const baseSource = recorded ? 'recorded' : 'default';
   const rows = Array.isArray(record.measurements) ? record.measurements : [];
   const flow = series(rows, 'machine', 'flow');
   const scale = series(rows, 'scale', 'weightFlow');
@@ -44,54 +45,76 @@ export function readShot(record, requestedId) {
   const relative = points => points.map(([t, v]) => [t - start, v]);
   const weights = relative(scale).filter(([t]) => t >= 0 && t <= duration);
   if (weights.length < 2 || !weights.some(p => p[1] > 0)) throw Error('Scale and machine data do not overlap.');
-  return { record, machine, hash: workflow.profileHash, base, start, duration, flow: relative(flow), scale: weights };
+  return { record, machine, hash: workflow.profileHash, base, baseSource, start, duration, flow: relative(flow), scale: weights };
 }
 
 export function preview(flow, base, value) {
   return flow.map(([t, v]) => [t, v * value / base]);
 }
 
+function hasIdentity(model, serial) {
+  if (typeof model !== 'string' || !model.trim()) return false;
+  const id = typeof serial === 'string' || Number.isFinite(serial) ? String(serial).trim() : '';
+  return id !== '' && id !== '0';
+}
+
+function validHash(hash) {
+  return typeof hash === 'string' && /^profile:[0-9a-f]{20}$/.test(hash);
+}
+
+// The historical shot supplies the graph. Only AutoCal identifies the write target.
+export function identityWarning(shot, view) {
+  const { machine, hash } = shot;
+  const unknownMachine = machine?.provenanceStatus !== 'captured' || !hasIdentity(machine.model, machine.serialNumber);
+  if (unknownMachine && !validHash(hash)) return 'The original machine and profile version are unverified.';
+  const warnings = [];
+  if (unknownMachine) {
+    warnings.push('The original machine is unverified.');
+  } else if (machine.model !== view.target.model || String(machine.serialNumber) !== String(view.target.serial)) {
+    warnings.push('This shot is from a different machine.');
+  }
+  if (!validHash(hash)) warnings.push('The original profile version is unverified.');
+  else if (hash !== view.profileHash) warnings.push('This shot uses a different profile version.');
+  return warnings.join(' ');
+}
+
 export function blockedReason(shot, view) {
   if (!shot) return 'Choose a shot to calibrate.';
+  if (!validMultiplier(shot.base)) return 'Check the original multiplier.';
   if (!view) return 'AutoCal unavailable. Check the plugin and refresh.';
   if (view.outsideUpdater) return 'The calibration changed outside AutoCal. Review the value in AutoCal first.';
-  if (view.canSetMode !== true || !validMultiplier(view.value) || view.error) {
+  if (view.canSetMode !== true || view.calibrationWritesAllowed === false || !validMultiplier(view.value) || view.error) {
     return 'AutoCal is not ready. Check the machine and AutoCal, then refresh.';
   }
-  const { machine, hash } = shot;
-  const target = view.target;
+  if (!hasIdentity(view.target?.model, view.target?.serial)) {
+    return 'Preview only. Check the connected DE1 and refresh.';
+  }
   const profile = view.profile;
-  if (machine.provenanceStatus !== 'captured' || !machine.model ||
-      !String(machine.serialNumber ?? '').trim() || String(machine.serialNumber) === '0') {
-    return 'Preview only. This shot has no verified machine identity.';
-  }
-  if (!target?.serial || machine.model !== target.model || String(machine.serialNumber) !== String(target.serial)) {
-    return 'Preview only. This shot belongs to a different machine.';
-  }
-  if (typeof hash !== 'string' || !/^profile:[0-9a-f]{20}$/.test(hash) || !view.profileHash) {
-    return 'Preview only. Decaid must provide a profile hash for both profiles.';
-  }
-  if (hash !== view.profileHash || profile?.hash !== hash) {
-    return 'Preview only. Load the same profile version on the DE1 and refresh.';
-  }
-  if (typeof profile.key !== 'string' || !profile.key || !profile.title ||
-      !['auto', 'manual'].includes(profile.mode) || !view.context || typeof view.context !== 'string') {
+  if (!validHash(view.profileHash) || profile?.hash !== view.profileHash ||
+      typeof profile.key !== 'string' || !profile.key.trim() || typeof profile.title !== 'string' || !profile.title.trim() ||
+      !['auto', 'manual'].includes(profile.mode) || typeof view.context !== 'string' || !view.context.trim()) {
     return 'Preview only. AutoCal did not provide a valid active profile.';
   }
   return '';
 }
 
+function sameTarget(reviewed, other) {
+  return reviewed.target.model === other.target.model && String(reviewed.target.serial) === String(other.target.serial) &&
+    reviewed.profileHash === other.profileHash && reviewed.profile.key === other.profile.key &&
+    reviewed.profile.title === other.profile.title;
+}
+
 // Never substitute a newer context for the one the operator reviewed.
 export function manualRequest(shot, value, reviewed, fresh) {
   if (!validMultiplier(value) || blockedReason(shot, reviewed) || blockedReason(shot, fresh) ||
-      reviewed.context !== fresh.context || reviewed.profile.key !== fresh.profile.key ||
+      !sameTarget(reviewed, fresh) || reviewed.context !== fresh.context ||
       reviewed.profile.mode !== fresh.profile.mode || reviewed.value !== fresh.value) {
     throw Error('The machine or profile changed. Refresh and review the settings.');
   }
   return { mode: 'manual', value, profileKey: reviewed.profile.key, context: reviewed.context };
 }
 
-export function verified(shot, value, view) {
-  return !blockedReason(shot, view) && view.profile.mode === 'manual' &&
+export function verified(shot, value, view, reviewed = view) {
+  return !blockedReason(shot, view) && sameTarget(reviewed, view) && view.profile.mode === 'manual' &&
     view.profile.manualValue === value && view.value === value && !view.profile.awaitingApply;
 }
